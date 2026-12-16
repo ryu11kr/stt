@@ -9,8 +9,8 @@
     "scope":  "./",
     "display":  "standalone",
     "orientation":  "portrait",
-    "background_color":  "#E9EDF0",
-    "theme_color":  "#E9EDF0",
+    "background_color":  "#FAF9F3",
+    "theme_color":  "#FAF9F3",
     "categories":  [
                        "utilities"
                    ],

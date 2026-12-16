@@ -6,73 +6,615 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#E9EDF0" />
-    <meta name="description" content="받아첩 — PWA" />
+    <meta name="theme-color" content="#FAF9F3" />
+    <meta name="description" content="받아첩 — 실시간 음성 받아쓰기 메모 PWA" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="받아첩" />
-    <title>받아첩</title>
+    <title>받아첩 — 실시간 음성 받아쓰기</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Red+Hat+Mono:wght@500&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="./css/styles.css" />
   </head>
   <body>
-    <div class="wrap">
-      <header class="hero">
-        <p class="eyebrow">Progressive Web App</p>
-        <h1 id="app-title">내 PWA</h1>
-        <p class="lede" id="app-lede">
-          이 폴더는 새 웹앱을 만들 때 복사하는 공통 템플릿입니다.
-          아래 <code>#app</code> 안에 본인 앱 UI를 넣으면 됩니다.
-        </p>
-        <div class="actions">
-          <button id="install-btn" type="button" hidden>홈 화면에 설치</button>
-          <button id="update-btn" type="button" class="ghost" hidden>업데이트 적용</button>
+    <div class="app-shell">
+      <!-- PWA Update Top Ribbon Banner -->
+      <div id="pwa-update-banner" class="pwa-banner" hidden role="status" aria-live="polite">
+        <div class="pwa-banner-inner">
+          <div class="pwa-banner-msg">
+            <span class="material-symbols-outlined icon-md" aria-hidden="true">system_update</span>
+            <span class="label-sm truncate">새 버전이 있습니다. 지금 업데이트하세요.</span>
+          </div>
+          <div class="pwa-banner-actions">
+            <button id="pwa-update-reload-btn" type="button" class="btn-banner">새로고침</button>
+            <button id="pwa-update-dismiss-btn" type="button" class="btn-icon-ghost" aria-label="업데이트 알림 닫기">
+              <span class="material-symbols-outlined icon-sm" aria-hidden="true">close</span>
+            </button>
+          </div>
         </div>
-        <p id="install-hint" class="hint">설치 버튼을 확인하는 중입니다.</p>
+      </div>
+
+      <!-- Browser Environment Recommendation Banner (Samsung Internet / In-App Browser) -->
+      <div id="browser-env-banner" class="env-banner" hidden role="region" aria-label="권장 브라우저 안내">
+        <div class="pwa-banner-inner">
+          <div class="pwa-banner-msg">
+            <span class="material-symbols-outlined icon-md shrink-0" aria-hidden="true">open_in_browser</span>
+            <span id="browser-env-msg" class="label-sm">안정적인 음성 받아쓰기를 위해 Chrome 또는 Safari로 열어 이용해 주세요.</span>
+          </div>
+          <div class="pwa-banner-actions">
+            <button id="browser-env-action-btn" type="button" class="btn-env-action">주소 복사</button>
+            <button id="browser-env-dismiss-btn" type="button" class="btn-icon-ghost" aria-label="권장 브라우저 안내 닫기">
+              <span class="material-symbols-outlined icon-sm" aria-hidden="true">close</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top App Header -->
+      <header class="app-header">
+        <div class="header-inner">
+          <div class="brand">
+            <img src="./icons/icon-192.png" alt="받아첩 앱 아이콘" class="brand-icon" />
+            <div class="brand-text">
+              <h1 class="brand-title">받아첩</h1>
+              <p id="header-subtitle" class="brand-sub">실시간 음성 받아쓰기</p>
+            </div>
+          </div>
+
+          <!-- Desktop Center Searchbar -->
+          <div class="header-search-desktop">
+            <form id="desktop-search-form" class="searchbar" role="search">
+              <input
+                id="desktop-search-input"
+                type="search"
+                aria-label="저장된 기록 검색"
+                placeholder="제목, 내용, 카테고리로 검색..."
+              />
+              <button type="submit" class="search-submit" aria-label="검색 실행">
+                <span class="material-symbols-outlined icon-lg" aria-hidden="true">search</span>
+              </button>
+            </form>
+          </div>
+
+          <div class="header-actions">
+            <span id="sync-badge" class="status-pill" title="기기 내 로컬 저장소 동기화 상태">
+              <span class="material-symbols-outlined icon-sm" aria-hidden="true">cloud_done</span>
+              <span id="sync-badge-text" class="label-sm">로컬 저장</span>
+            </span>
+
+            <button id="theme-toggle-btn" type="button" class="btn-icon" aria-label="다크 모드 전환" title="화면 테마 전환">
+              <span id="theme-toggle-icon" class="material-symbols-outlined icon-lg" aria-hidden="true">dark_mode</span>
+            </button>
+
+            <button id="toggle-search-btn" type="button" class="btn-icon mobile-only" aria-label="기록 검색 열기" aria-expanded="false">
+              <span class="material-symbols-outlined icon-lg" aria-hidden="true">search</span>
+            </button>
+
+            <button id="desktop-settings-btn" type="button" class="btn-secondary desktop-only-inline" aria-label="카테고리 및 앱 설정">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">settings</span>
+              <span>설정</span>
+            </button>
+          </div>
+        </div>
       </header>
 
-      <section class="status" aria-label="앱 상태">
-        <article class="card">
-          <span>네트워크</span>
-          <strong id="net-state">확인 중</strong>
-        </article>
-        <article class="card">
-          <span>실행 형태</span>
-          <strong id="display-state">브라우저 탭</strong>
-        </article>
-        <article class="card">
-          <span>서비스 워커</span>
-          <strong id="sw-state">확인 중</strong>
-          <span id="sw-version"></span>
-        </article>
-      </section>
+      <!-- VIEW 1: Home / Workspace (Dictation + Saved Notes + Desktop Split Editor) -->
+      <main id="view-home" class="main-workspace">
+        <!-- Mobile Search Container -->
+        <div id="mobile-search-container" class="mobile-search-wrap mobile-only" hidden>
+          <form id="mobile-search-form" class="searchbar" role="search">
+            <input
+              id="mobile-search-input"
+              type="search"
+              aria-label="저장된 기록 검색"
+              placeholder="제목, 내용, 카테고리로 검색..."
+            />
+            <button type="submit" class="search-submit" aria-label="검색 실행">
+              <span class="material-symbols-outlined icon-lg" aria-hidden="true">search</span>
+            </button>
+          </form>
+        </div>
 
-      <main id="app" class="panel" aria-label="앱 본문">
-        <h2>여기부터 앱을 만드세요</h2>
-        <p>
-          <code>js/app.js</code> 의 <code>initApp()</code> 에 로직을 추가하거나,
-          이 <code>#app</code> 안 HTML을 바꿔도 됩니다.
-        </p>
+        <div class="workspace-grid">
+          <!-- Right on Desktop (order-2), Top on Mobile (order-1): Live Dictation & Desktop Editor -->
+          <div class="workspace-primary">
+            <!-- Live Dictation Pad -->
+            <section aria-label="실시간 받아쓰기 메모장">
+              <div id="dictation-pad" class="card dictation-card">
+                <div class="pad-status-bar">
+                  <div class="pad-status-left">
+                    <span id="dictation-status-badge" class="badge-status">
+                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">mic</span>
+                      <span id="dictation-status-text">받아쓰기 대기</span>
+                    </span>
+                    <span id="wakelock-badge" class="badge-wakelock" hidden title="녹음 중 화면 꺼짐 방지 활성">
+                      <span class="material-symbols-outlined icon-xs" aria-hidden="true">light_mode</span>
+                      <span>화면 유지</span>
+                    </span>
+                    <div id="live-waveform" class="waveform" hidden aria-hidden="true">
+                      <span class="wave-bar" style="animation-delay: 0ms"></span>
+                      <span class="wave-bar" style="animation-delay: 120ms"></span>
+                      <span class="wave-bar" style="animation-delay: 240ms"></span>
+                      <span class="wave-bar" style="animation-delay: 80ms"></span>
+                      <span class="wave-bar" style="animation-delay: 200ms"></span>
+                    </div>
+                  </div>
+                  <div class="pad-status-right">
+                    <span id="recording-timer" class="mono-sm tabular-nums">00:00</span>
+                    <button id="pad-cat-settings-link" type="button" class="link-inline">
+                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">tune</span>
+                      <span>카테고리</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Speech API Support / Interim Notice -->
+                <div id="speech-notice" class="speech-notice" hidden role="status" aria-live="polite"></div>
+
+                <!-- Live Multi-line Transcript Area -->
+                <textarea
+                  id="live-transcript-input"
+                  rows="7"
+                  aria-label="실시간 받아쓰기 텍스트"
+                  placeholder="말씀하시면 이 공간에 실시간으로 텍스트가 여러 줄로 받아적힙니다. 직접 타이핑해 수정할 수도 있습니다."
+                  class="transcript-textarea"
+                ></textarea>
+
+                <!-- Voice Command Helper Bar -->
+                <div id="voice-cmd-bar" class="voice-cmd-bar" aria-label="음성 명령어">
+                  <div class="voice-cmd-row">
+                    <span class="label-sm muted">음성 명령:</span>
+                    <button data-voice-action="newline" type="button" class="voice-cmd-chip">"줄바꿈"</button>
+                    <button data-voice-action="pause" type="button" class="voice-cmd-chip">"일시정지"</button>
+                    <button data-voice-action="stop" type="button" class="voice-cmd-chip">"저장하고 종료"</button>
+                    <button id="toggle-all-cmds-btn" type="button" class="link-inline" aria-expanded="false">
+                      전체 (12)
+                    </button>
+                  </div>
+                  <div id="all-voice-cmds-drawer" class="voice-cmd-drawer" hidden></div>
+                </div>
+
+                <!-- Save Toast -->
+                <div id="save-toast" class="toast-success" hidden role="status" aria-live="polite">
+                  <span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>
+                  <span id="save-toast-text" class="label-sm">저장됨 · 기기 보관함에 안전하게 기록되었습니다.</span>
+                </div>
+
+                <!-- Category Selector + Action Controls -->
+                <div class="pad-footer">
+                  <div id="record-cat-group" class="chip-group" role="group" aria-label="새 기록 카테고리 선택"></div>
+
+                  <div id="idle-actions" class="pad-actions">
+                    <button id="manual-save-btn" type="button" class="btn-secondary" hidden>
+                      <span class="material-symbols-outlined icon-md" aria-hidden="true">save</span>
+                      <span>메모 저장</span>
+                    </button>
+                    <button id="start-dictation-btn" type="button" class="btn-primary btn-record">
+                      <span class="material-symbols-outlined icon-lg icon-filled" aria-hidden="true">mic</span>
+                      <span>받아쓰기 시작</span>
+                    </button>
+                  </div>
+
+                  <div id="active-actions" class="pad-actions" hidden>
+                    <button id="cancel-dictation-btn" type="button" class="btn-subtle">취소</button>
+                    <button id="pause-dictation-btn" type="button" class="btn-subtle">
+                      <span id="pause-btn-icon" class="material-symbols-outlined icon-md" aria-hidden="true">pause</span>
+                      <span id="pause-btn-label">일시정지</span>
+                    </button>
+                    <button id="stop-save-btn" type="button" class="btn-accent-pill">
+                      <span class="material-symbols-outlined icon-md icon-filled" aria-hidden="true">stop_circle</span>
+                      <span>끝내고 저장</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Desktop Inline Detail Editor (lg+ only) -->
+            <section id="desktop-editor-section" class="desktop-only-block" aria-labelledby="editor-heading">
+              <div class="card editor-card">
+                <div class="editor-head">
+                  <div class="editor-meta-wrap">
+                    <span id="editor-category" class="badge-category">가사·창작</span>
+                    <span id="editor-meta" class="mono-sm tabular-nums muted"></span>
+                    <span id="editor-status-badge" class="badge-saved">
+                      <span class="material-symbols-outlined icon-xs" aria-hidden="true">check_circle</span>
+                      <span id="editor-status-text">저장됨</span>
+                    </span>
+                  </div>
+                  <div class="editor-toolbar">
+                    <button id="export-txt-editor-btn" type="button" class="btn-pill-sm">
+                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">description</span>
+                      <span>TXT</span>
+                    </button>
+                    <button id="export-md-editor-btn" type="button" class="btn-pill-sm">
+                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">markdown</span>
+                      <span>MD</span>
+                    </button>
+                    <button id="delete-editor-btn" type="button" class="btn-danger-sm">
+                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">delete</span>
+                      <span>삭제</span>
+                    </button>
+                    <button id="copy-editor-btn" type="button" class="btn-secondary-sm">
+                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">content_copy</span>
+                      <span id="copy-editor-label">복사</span>
+                    </button>
+                    <button id="save-editor-btn" type="button" class="btn-primary-sm">
+                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">check</span>
+                      <span>수정 저장</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div id="editor-delete-confirm" class="confirm-row" hidden>
+                  <span class="label-md error-text">이 메모를 기기에서 영구 삭제할까요?</span>
+                  <div class="confirm-actions">
+                    <button id="editor-delete-cancel-btn" type="button" class="btn-pill-sm">취소</button>
+                    <button id="editor-delete-confirm-btn" type="button" class="btn-danger-solid-sm">삭제 확인</button>
+                  </div>
+                </div>
+
+                <div id="editor-empty-state" class="empty-box" hidden>
+                  <p class="body-md muted">왼쪽 목록에서 메모를 선택하면 이곳에서 바로 확인하고 수정할 수 있습니다.</p>
+                </div>
+
+                <div id="editor-fields" class="editor-fields">
+                  <div class="field-group">
+                    <span class="label-sm muted">카테고리 변경</span>
+                    <div id="editor-cat-group" class="chip-group" role="group" aria-label="선택된 기록 카테고리 변경"></div>
+                  </div>
+                  <div class="field-group">
+                    <label for="editor-title" id="editor-heading" class="label-sm muted">제목</label>
+                    <input id="editor-title" type="text" class="input-field input-title" />
+                  </div>
+                  <div class="field-group">
+                    <div class="field-label-row">
+                      <label for="editor-body" class="label-sm muted">변환된 텍스트</label>
+                      <span id="editor-char-count" class="mono-sm tabular-nums muted">0자</span>
+                    </div>
+                    <textarea id="editor-body" rows="6" class="input-field input-body"></textarea>
+                  </div>
+                  <div id="editor-toast" class="toast-success" hidden role="status" aria-live="polite">
+                    <span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>
+                    <span id="editor-toast-text" class="label-sm">수정 내용이 기기에 저장되었습니다.</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Left on Desktop (order-1), Below on Mobile (order-2): Saved Notes List -->
+          <section class="workspace-secondary" aria-labelledby="saved-notes-heading">
+            <div class="section-head">
+              <h2 id="saved-notes-heading" class="section-title">저장된 기록</h2>
+              <span id="notes-count" class="mono-sm tabular-nums muted">0건</span>
+            </div>
+
+            <div id="filter-chip-group" class="filter-chips" role="group" aria-label="기록 카테고리 필터"></div>
+
+            <div id="notes-list" class="notes-list"></div>
+
+            <div id="empty-state" class="empty-box" hidden>
+              <span class="material-symbols-outlined icon-xl muted" aria-hidden="true">description</span>
+              <p class="body-md muted">조건에 맞는 기록이 없습니다. 상단에서 새 받아쓰기를 시작해 보세요.</p>
+            </div>
+          </section>
+        </div>
       </main>
 
-      <section class="panel" aria-labelledby="cache-title">
-        <div class="panel-head">
-          <div>
-            <h2 id="cache-title">캐시된 파일</h2>
-            <p>서비스 워커가 이 오리진에 저장해 둔 응답입니다.</p>
-          </div>
-          <button id="refresh-cache" type="button" class="ghost">목록 새로고침</button>
+      <!-- VIEW 2: Category & App Settings -->
+      <main id="view-settings" class="main-settings" hidden>
+        <div class="settings-header-bar desktop-only-flex">
+          <button id="settings-back-btn" type="button" class="btn-secondary-sm">
+            <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_back</span>
+            <span>작업실로 돌아가기</span>
+          </button>
+          <h2 class="headline-md">카테고리 및 앱 설정</h2>
         </div>
-        <ul id="cache-list"></ul>
-      </section>
 
-      <footer>
-        로컬 확인: <code>serve.cmd</code> (포트는 상위 <code>dev-ports.json</code>)
-      </footer>
+        <!-- Backup & Local Sync Card -->
+        <section aria-labelledby="sync-heading" class="card settings-card">
+          <div class="card-head-block">
+            <h2 id="sync-heading" class="headline-md">데이터 백업 및 보관</h2>
+            <p class="body-md muted">
+              받아적은 모든 메모와 카테고리, 음성 명령어 설정은 기기 내 로컬 저장소에 안전하게 보관됩니다. JSON 파일로 백업하거나 다른 기기로 옮길 수 있습니다.
+            </p>
+          </div>
+
+          <div class="sync-summary-box">
+            <div class="sync-summary-info">
+              <span class="material-symbols-outlined icon-lg primary-text" aria-hidden="true">inventory_2</span>
+              <div>
+                <p id="backup-stats" class="title-md">저장된 메모 0건 · 카테고리 4개</p>
+                <p id="sync-status-meta" class="mono-sm muted tabular-nums">기기 내 오프라인 보관 중</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2-actions">
+            <button id="export-backup-btn" type="button" class="btn-primary">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">download</span>
+              <span>백업 파일(.json) 내보내기</span>
+            </button>
+            <label for="import-backup-input" class="btn-secondary file-btn-label">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">upload</span>
+              <span>백업 불러오기</span>
+              <input id="import-backup-input" type="file" accept="application/json,.json" hidden />
+            </label>
+          </div>
+
+          <div id="backup-toast" class="toast-success" hidden role="status" aria-live="polite">
+            <span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>
+            <span id="backup-toast-text" class="label-sm"></span>
+          </div>
+        </section>
+
+        <!-- Custom Category Manager -->
+        <section aria-labelledby="cat-settings-heading" class="card settings-card">
+          <div class="card-head-block">
+            <h2 id="cat-settings-heading" class="headline-md">내 카테고리 관리</h2>
+            <p class="body-md muted">
+              원하는 수첩 분류 이름을 직접 적어 추가하세요. 받아쓰기 홈의 필터와 저장 태그에 바로 반영됩니다.
+            </p>
+          </div>
+
+          <form id="add-cat-form" class="add-cat-form">
+            <input
+              id="new-cat-input"
+              type="text"
+              maxlength="16"
+              aria-label="새 카테고리 이름 입력"
+              placeholder="예: 현장 점검, 강의 필기, 일기..."
+              class="input-pill"
+            />
+            <button type="submit" class="btn-primary shrink-0">추가</button>
+          </form>
+
+          <div class="field-group">
+            <div class="field-label-row">
+              <span class="label-md muted">등록된 카테고리</span>
+              <button id="reset-cats-btn" type="button" class="link-inline">기본값 복원</button>
+            </div>
+            <div id="cat-chip-list" class="chip-group"></div>
+          </div>
+
+          <div class="suggest-box">
+            <span class="label-sm muted">자주 쓰는 추천 카테고리 (눌러서 추가)</span>
+            <div class="chip-group">
+              <button type="button" data-suggest="가사 스케치" class="btn-suggest">
+                <span class="material-symbols-outlined icon-sm" aria-hidden="true">add</span>
+                <span>가사 스케치</span>
+              </button>
+              <button type="button" data-suggest="버그 메모" class="btn-suggest">
+                <span class="material-symbols-outlined icon-sm" aria-hidden="true">add</span>
+                <span>버그 메모</span>
+              </button>
+              <button type="button" data-suggest="회의 요약" class="btn-suggest">
+                <span class="material-symbols-outlined icon-sm" aria-hidden="true">add</span>
+                <span>회의 요약</span>
+              </button>
+              <button type="button" data-suggest="오늘 할 일" class="btn-suggest">
+                <span class="material-symbols-outlined icon-sm" aria-hidden="true">add</span>
+                <span>오늘 할 일</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Dictation & Storage Preferences -->
+        <section aria-labelledby="app-prefs-heading" class="card settings-card">
+          <h2 id="app-prefs-heading" class="headline-md">받아쓰기 및 저장 설정</h2>
+
+          <div class="prefs-list">
+            <div class="pref-row">
+              <div>
+                <p class="title-md">녹음 종료 시 자동 저장</p>
+                <p class="body-md muted">정지 버튼을 누르면 별도 확인 없이 기록을 저장합니다.</p>
+              </div>
+              <button
+                id="pref-autosave-toggle"
+                type="button"
+                role="switch"
+                aria-checked="true"
+                aria-label="녹음 종료 시 자동 저장"
+                class="toggle-switch is-on"
+              >
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+
+            <div class="pref-row">
+              <div>
+                <p class="title-md">녹음 중 화면 꺼짐 방지</p>
+                <p id="wakelock-desc" class="body-md muted">받아쓰기가 진행되는 동안 기기 화면이 자동으로 꺼지지 않도록 유지합니다.</p>
+              </div>
+              <button
+                id="pref-wakelock-toggle"
+                type="button"
+                role="switch"
+                aria-checked="true"
+                aria-label="녹음 중 화면 꺼짐 방지"
+                class="toggle-switch is-on"
+              >
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+
+            <div class="pref-row">
+              <div>
+                <p class="title-md">다크 모드</p>
+                <p class="body-md muted">어두운 환경에서 눈이 편안한 숲빛 다크 테마를 사용합니다.</p>
+              </div>
+              <button
+                id="pref-darkmode-toggle"
+                type="button"
+                role="switch"
+                aria-checked="false"
+                aria-label="다크 모드"
+                class="toggle-switch"
+              >
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+
+            <div class="pref-row">
+              <div>
+                <p class="title-md">음성 명령어 제어</p>
+                <p class="body-md muted">설정한 단어를 말하면 받아쓰기 중 동작을 실행합니다.</p>
+              </div>
+              <button
+                id="voice-cmd-toggle"
+                type="button"
+                role="switch"
+                aria-checked="true"
+                aria-label="음성 명령어 제어"
+                class="toggle-switch is-on"
+              >
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+
+            <!-- Custom Voice Command Editor -->
+            <div id="voice-commands-editor" class="voice-cmd-editor">
+              <div class="field-label-row">
+                <span class="label-md muted">명령어 호출어 직접 설정 (12종)</span>
+                <div class="inline-actions">
+                  <span id="voice-cmd-saved-msg" class="label-sm primary-text" hidden>저장됨</span>
+                  <button id="reset-voice-cmds-btn" type="button" class="link-inline">기본값 복원</button>
+                </div>
+              </div>
+              <div id="voice-cmd-groups" class="voice-cmd-groups"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PWA Install Guide Section -->
+        <section aria-labelledby="pwa-install-heading" class="card settings-card">
+          <div class="pwa-install-head">
+            <div>
+              <h2 id="pwa-install-heading" class="headline-md">홈 화면에 앱으로 추가</h2>
+              <p class="body-md muted">
+                앱스토어 없이 홈 화면에 아이콘을 추가해 전체 화면으로 빠르게 실행할 수 있습니다.
+              </p>
+            </div>
+            <span class="material-symbols-outlined icon-xl primary-text shrink-0" aria-hidden="true">install_mobile</span>
+          </div>
+
+          <button id="pwa-install-btn" type="button" class="btn-accent-pill full-width">
+            <span class="material-symbols-outlined icon-lg" aria-hidden="true">add_to_home_screen</span>
+            <span>설치 방법 보기</span>
+          </button>
+
+          <div id="pwa-install-guide" class="install-guide-box">
+            <div>
+              <p class="label-md">갤럭시 · 안드로이드 (권장: Chrome)</p>
+              <p class="body-md muted">삼성 인터넷이나 인앱 브라우저에서는 음성 인식이 제한될 수 있습니다. <strong>Chrome 브라우저</strong>로 연 뒤 주소창 오른쪽 설치 아이콘 또는 메뉴의 "앱 설치"를 누르세요.</p>
+            </div>
+            <div>
+              <p class="label-md">아이폰 · iOS (권장: Safari)</p>
+              <p class="body-md muted">인앱 브라우저 대신 <strong>Safari</strong>로 연 뒤 하단 공유 버튼(네모 위 화살표)을 눌러 "홈 화면에 추가"를 선택하세요.</p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Bottom Navigation Bar (Mobile / Tablet) -->
+      <nav aria-label="하단 주요 메뉴" class="bottom-nav mobile-only-grid">
+        <button id="nav-home-btn" type="button" aria-current="page" class="bottom-nav-item is-active">
+          <span class="material-symbols-outlined icon-lg icon-filled" aria-hidden="true">mic</span>
+          <span class="label-md">받아쓰기</span>
+        </button>
+        <button id="nav-settings-btn" type="button" class="bottom-nav-item">
+          <span class="material-symbols-outlined icon-lg" aria-hidden="true">settings</span>
+          <span class="label-md">설정</span>
+        </button>
+      </nav>
+
+      <!-- Mobile Note Detail / Edit Modal -->
+      <div id="note-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <div class="min-w-0">
+              <h3 id="modal-title" class="title-lg">기록 상세·수정</h3>
+              <p id="modal-meta" class="mono-sm tabular-nums muted"></p>
+            </div>
+            <button id="close-modal-btn" type="button" class="btn-icon-subtle" aria-label="상세 창 닫기">
+              <span class="material-symbols-outlined icon-lg" aria-hidden="true">close</span>
+            </button>
+          </div>
+
+          <div class="field-group">
+            <span class="label-sm muted">카테고리</span>
+            <div id="modal-cat-group" class="chip-group" role="group" aria-label="기록 카테고리 변경"></div>
+          </div>
+
+          <div class="field-group">
+            <label for="modal-title-input" class="label-sm muted">제목</label>
+            <input id="modal-title-input" type="text" class="input-field input-title" />
+          </div>
+
+          <div class="field-group">
+            <div class="field-label-row">
+              <label for="modal-body-input" class="label-sm muted">전체 텍스트</label>
+              <span id="modal-char-count" class="mono-sm tabular-nums muted">0자</span>
+            </div>
+            <textarea id="modal-body-input" rows="6" class="input-field input-body"></textarea>
+          </div>
+
+          <div class="grid-2-actions">
+            <button id="modal-export-txt-btn" type="button" class="btn-pill-sm">
+              <span class="material-symbols-outlined icon-sm" aria-hidden="true">description</span>
+              <span>TXT 내보내기</span>
+            </button>
+            <button id="modal-export-md-btn" type="button" class="btn-pill-sm">
+              <span class="material-symbols-outlined icon-sm" aria-hidden="true">markdown</span>
+              <span>마크다운(.md)</span>
+            </button>
+          </div>
+
+          <div id="modal-toast" class="toast-success" hidden role="status" aria-live="polite">
+            <span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>
+            <span id="modal-toast-text" class="label-sm"></span>
+          </div>
+
+          <div id="modal-delete-confirm" class="confirm-row" hidden>
+            <span class="label-md error-text">정말 삭제할까요?</span>
+            <div class="confirm-actions">
+              <button id="modal-delete-cancel-btn" type="button" class="btn-pill-sm">취소</button>
+              <button id="modal-delete-confirm-btn" type="button" class="btn-danger-solid-sm">삭제 확인</button>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button id="delete-note-btn" type="button" class="btn-danger-pill shrink-0">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">delete</span>
+              <span>삭제</span>
+            </button>
+            <button id="copy-transcript-btn" type="button" class="btn-secondary shrink-0">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">content_copy</span>
+              <span id="copy-modal-label">복사</span>
+            </button>
+            <button id="save-note-edit-btn" type="button" class="btn-primary flex-1">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">check</span>
+              <span>수정 저장</span>
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
+
     <script src="./js/app.js"></script>
   </body>
 </html>

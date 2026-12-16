@@ -1,11 +1,11 @@
-﻿{
+{
     "slug":  "stt",
     "name":  "받아첩",
     "shortName":  "받아첩",
     "description":  "받아첩 — PWA",
     "lang":  "ko",
-    "themeColor":  "#E9EDF0",
-    "backgroundColor":  "#E9EDF0",
+    "themeColor":  "#FAF9F3",
+    "backgroundColor":  "#FAF9F3",
     "cachePrefix":  "stt",
     "orientation":  "portrait",
     "categories":  [
