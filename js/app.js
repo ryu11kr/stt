@@ -309,6 +309,23 @@
     updateCompleteModal: document.getElementById("update-complete-modal"),
     updateCompleteVersion: document.getElementById("update-complete-version"),
     updateCompleteOkBtn: document.getElementById("update-complete-ok-btn"),
+
+    // Google Cloud Sync UI
+    cloudConnBadge: document.getElementById("cloud-conn-badge"),
+    cloudSignedOut: document.getElementById("cloud-signed-out"),
+    cloudLoginNote: document.getElementById("cloud-login-note"),
+    cloudGoogleLoginBtn: document.getElementById("cloud-google-login-btn"),
+    cloudNotConfigured: document.getElementById("cloud-not-configured"),
+    cloudSignedIn: document.getElementById("cloud-signed-in"),
+    cloudUserEmail: document.getElementById("cloud-user-email"),
+    cloudLogoutBtn: document.getElementById("cloud-logout-btn"),
+    cloudUploadBtn: document.getElementById("cloud-upload-btn"),
+    cloudDownloadBtn: document.getElementById("cloud-download-btn"),
+    cloudWithdrawPromptBtn: document.getElementById("cloud-withdraw-prompt-btn"),
+    cloudWithdrawConfirm: document.getElementById("cloud-withdraw-confirm"),
+    cloudWithdrawCancelBtn: document.getElementById("cloud-withdraw-cancel-btn"),
+    cloudWithdrawConfirmBtn: document.getElementById("cloud-withdraw-confirm-btn"),
+    cloudSyncMsg: document.getElementById("cloud-sync-msg"),
   };
 
   /* ---------- Utilities ---------- */
@@ -1704,6 +1721,133 @@
     );
   }
 
+  function renderCloudSyncUI(snap) {
+    if (!snap || !el.cloudConnBadge) return;
+    const connected = Boolean(snap.signedIn);
+    el.cloudConnBadge.textContent = connected ? "연결됨" : "미연결";
+    el.cloudConnBadge.classList.toggle("is-connected", connected);
+
+    if (navigator.onLine && el.syncBadgeText) {
+      el.syncBadgeText.textContent = connected ? "클라우드 연결" : "로컬 저장";
+    }
+
+    if (!snap.configured || !snap.enabled || !snap.showGoogleLogin) {
+      el.cloudSignedOut.hidden = true;
+      el.cloudSignedIn.hidden = true;
+      el.cloudNotConfigured.hidden = false;
+      el.cloudNotConfigured.textContent = snap.configured
+        ? "Google 로그인이 꺼져 있습니다."
+        : "클라우드가 아직 설정되지 않았습니다. Vercel에 SUPABASE_URL(https://…supabase.co)·ANON_KEY를 넣고 Redeploy 해 주세요.";
+      return;
+    }
+
+    el.cloudNotConfigured.hidden = true;
+    el.cloudSignedOut.hidden = connected;
+    el.cloudSignedIn.hidden = !connected;
+
+    if (el.cloudLoginNote && snap.loginMessage) {
+      el.cloudLoginNote.textContent = snap.loginMessage;
+    }
+
+    if (connected) {
+      el.cloudUserEmail.textContent = snap.user?.email || "로그인됨";
+      el.cloudWithdrawConfirm.hidden = true;
+    }
+
+    const msg = snap.syncError || snap.syncStatus;
+    if (msg) {
+      el.cloudSyncMsg.textContent = msg;
+      el.cloudSyncMsg.classList.toggle("error-text", Boolean(snap.syncError));
+      el.cloudSyncMsg.hidden = false;
+    } else {
+      el.cloudSyncMsg.hidden = true;
+    }
+  }
+
+  async function initCloudSync() {
+    if (!window.BadacheopCloudSync) return;
+    const snap = await window.BadacheopCloudSync.init();
+    renderCloudSyncUI(snap);
+
+    if (el.cloudGoogleLoginBtn) {
+      el.cloudGoogleLoginBtn.addEventListener("click", () => {
+        window.BadacheopCloudSync.startGoogleLogin();
+      });
+    }
+
+    if (el.cloudLogoutBtn) {
+      el.cloudLogoutBtn.addEventListener("click", async () => {
+        const next = await window.BadacheopCloudSync.logout();
+        renderCloudSyncUI(next);
+      });
+    }
+
+    if (el.cloudUploadBtn) {
+      el.cloudUploadBtn.addEventListener("click", async () => {
+        try {
+          const next = await window.BadacheopCloudSync.uploadPayload({
+            notes: state.notes,
+            categories: state.categories,
+            voiceCommands: state.voiceCommands,
+          });
+          renderCloudSyncUI(next);
+        } catch (err) {
+          el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
+          el.cloudSyncMsg.classList.add("error-text");
+          el.cloudSyncMsg.hidden = false;
+        }
+      });
+    }
+
+    if (el.cloudDownloadBtn) {
+      el.cloudDownloadBtn.addEventListener("click", async () => {
+        try {
+          const payload = await window.BadacheopCloudSync.downloadPayload();
+          if (payload && typeof payload === "object") {
+            if (Array.isArray(payload.notes)) {
+              state.notes = payload.notes;
+              state.selectedNoteId = state.notes[0] ? state.notes[0].id : null;
+              saveJSON(STORAGE_KEYS.notes, state.notes);
+            }
+            if (Array.isArray(payload.categories) && payload.categories.length > 0) {
+              state.categories = payload.categories;
+              saveJSON(STORAGE_KEYS.categories, state.categories);
+            }
+            renderRecordCategories();
+            renderFilterChips();
+            renderNotesList();
+            renderDesktopEditor();
+            renderSettings();
+          }
+          renderCloudSyncUI(window.BadacheopCloudSync.getSnapshot());
+        } catch (err) {
+          el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
+          el.cloudSyncMsg.classList.add("error-text");
+          el.cloudSyncMsg.hidden = false;
+        }
+      });
+    }
+
+    if (el.cloudWithdrawPromptBtn) {
+      el.cloudWithdrawPromptBtn.addEventListener("click", () => {
+        el.cloudWithdrawConfirm.hidden = false;
+      });
+      el.cloudWithdrawCancelBtn.addEventListener("click", () => {
+        el.cloudWithdrawConfirm.hidden = true;
+      });
+      el.cloudWithdrawConfirmBtn.addEventListener("click", async () => {
+        try {
+          const next = await window.BadacheopCloudSync.withdrawAccount();
+          renderCloudSyncUI(next);
+        } catch (err) {
+          el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
+          el.cloudSyncMsg.classList.add("error-text");
+          el.cloudSyncMsg.hidden = false;
+        }
+      });
+    }
+  }
+
   /* ---------- Init ---------- */
   function initApp() {
     setupTouchZoomGuard();
@@ -1718,6 +1862,7 @@
     renderDesktopEditor();
     bindEvents();
     registerServiceWorker();
+    initCloudSync();
   }
 
   initApp();

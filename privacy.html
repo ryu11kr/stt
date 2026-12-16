@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>개인정보 처리 — 받아첩</title>
+    <link rel="canonical" href="https://stt.uxpwa.com/privacy.html" />
+    <meta name="theme-color" content="#FAF9F3" />
+    <link rel="icon" href="./icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #FAF9F3;
+        --surface: #FFFFFF;
+        --text: #1B1C19;
+        --muted: #3F493E;
+        --border: #BECABB;
+        --primary: #005D24;
+        --on-primary: #FFFFFF;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        font-family: "Noto Sans KR", system-ui, -apple-system, sans-serif;
+        font-size: 16px;
+        line-height: 1.65;
+        color: var(--text);
+        background: var(--bg);
+      }
+      main {
+        max-width: 36rem;
+        margin: 0 auto;
+        padding: 1.75rem 1.25rem 3rem;
+      }
+      h1 {
+        font-family: "Gowun Batang", serif;
+        text-align: center;
+        font-size: 1.6rem;
+        margin: 0 0 0.35rem;
+      }
+      .help {
+        text-align: center;
+        color: var(--muted);
+        font-size: 0.95rem;
+        margin: 0 0 1.25rem;
+      }
+      section {
+        padding: 1.25rem;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+      }
+      h2 {
+        font-family: "Gowun Batang", serif;
+        font-size: 1.15rem;
+        margin: 1.25rem 0 0.5rem;
+      }
+      h2:first-child { margin-top: 0; }
+      ul { margin: 0; padding-left: 1.2rem; }
+      p { margin: 0; }
+      .actions {
+        display: flex;
+        justify-content: center;
+        gap: 0.65rem;
+        margin-top: 1.5rem;
+      }
+      a.btn {
+        display: inline-block;
+        padding: 0.6rem 1.15rem;
+        border-radius: 9999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--primary);
+        font-size: 0.9rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a.btn.primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>받아첩</h1>
+      <p class="help">구글 로그인·앱 등록용 <strong>개인정보 처리 안내</strong>입니다.</p>
+      <section>
+        <h2>수집·이용</h2>
+        <ul>
+          <li>로그인 시: Google이 제공하는 계정 정보(이메일, 이름 등)</li>
+          <li>
+            앱 사용 시: 받아적은 메모·카테고리·음성 명령 설정 등 사용자가 입력한 데이터 (로그인 시
+            클라우드에 백업·저장)
+          </li>
+        </ul>
+        <h2>보관·접근</h2>
+        <p>
+          로그인한 데이터는 Supabase(클라우드)에 본인 Google 계정에만 연결되어 저장됩니다. 로그인하지
+          않으면 해당 기기(브라우저 localStorage)에만 저장되며, 용량이 큰 음성 인식 처리는 기기/브라우저
+          내에서 이루어집니다.
+        </p>
+        <h2>제3자 제공</h2>
+        <p>
+          로그인·동기화를 위해 Google(Sign in with Google) 및 Supabase(호스팅·인증)를 사용합니다. 각
+          서비스의 정책이 적용될 수 있습니다.
+        </p>
+        <h2>문의</h2>
+        <p>앱 운영자에게 문의해 주세요. contact@uxpwa.com</p>
+      </section>
+      <div class="actions">
+        <a class="btn primary" href="./">앱으로 돌아가기</a>
+        <a class="btn" href="./terms.html">이용 안내</a>
+      </div>
+    </main>
+  </body>
+</html>

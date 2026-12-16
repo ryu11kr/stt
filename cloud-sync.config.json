@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "showGoogleLogin": true,
+  "googleWebClientId": "",
+  "loginMessage": "구글 로그인을 하면 메모·카테고리를 클라우드에 백업합니다. 로그인하지 않으면 이 기기에만 저장됩니다."
+}

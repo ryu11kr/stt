@@ -325,6 +325,77 @@
           <h2 class="headline-md">카테고리 및 앱 설정</h2>
         </div>
 
+        <!-- Google Cloud Sync Card (same policy & flow as 투두첩) -->
+        <section id="google-sync-card" aria-labelledby="google-sync-heading" class="card settings-card">
+          <div class="sync-card-head">
+            <div class="sync-title-wrap">
+              <span class="material-symbols-outlined icon-lg primary-text" aria-hidden="true">cloud_sync</span>
+              <h2 id="google-sync-heading" class="headline-md">Google 동기화</h2>
+            </div>
+            <span id="cloud-conn-badge" class="badge-status">미연결</span>
+          </div>
+
+          <p class="body-md muted">
+            Google로 로그인하면 받아적은 메모와 카테고리를 클라우드에 백업하고 다른 기기와 동기화할 수 있습니다.
+          </p>
+
+          <!-- Signed-out View -->
+          <div id="cloud-signed-out" class="cloud-box">
+            <p id="cloud-login-note" class="label-sm muted">
+              구글 로그인을 하면 메모·카테고리를 클라우드에 백업합니다. 로그인하지 않으면 이 기기에만 저장됩니다.
+            </p>
+            <button id="cloud-google-login-btn" type="button" class="btn-google-login">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+                <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+              </svg>
+              <span>구글 로그인</span>
+            </button>
+          </div>
+
+          <!-- Cloud Not Configured Notice -->
+          <div id="cloud-not-configured" class="speech-notice" hidden role="status">
+            클라우드가 아직 설정되지 않았습니다. Vercel에 SUPABASE_URL(https://…supabase.co)·ANON_KEY를 넣고 Redeploy 해 주세요.
+          </div>
+
+          <!-- Signed-in View -->
+          <div id="cloud-signed-in" class="cloud-box" hidden>
+            <div class="cloud-account-row">
+              <div class="min-w-0">
+                <span class="label-sm muted">현재 로그인된 계정</span>
+                <p id="cloud-user-email" class="title-md truncate"></p>
+              </div>
+              <button id="cloud-logout-btn" type="button" class="btn-pill-sm shrink-0">로그아웃</button>
+            </div>
+
+            <div class="grid-2-actions">
+              <button id="cloud-upload-btn" type="button" class="btn-primary">
+                <span class="material-symbols-outlined icon-md" aria-hidden="true">cloud_upload</span>
+                <span>클라우드에 올리기</span>
+              </button>
+              <button id="cloud-download-btn" type="button" class="btn-secondary">
+                <span class="material-symbols-outlined icon-md" aria-hidden="true">cloud_download</span>
+                <span>내려받기</span>
+              </button>
+            </div>
+
+            <div id="cloud-withdraw-wrap" class="cloud-withdraw-wrap">
+              <button id="cloud-withdraw-prompt-btn" type="button" class="link-inline error-text">회원 탈퇴</button>
+              <div id="cloud-withdraw-confirm" class="confirm-row" hidden>
+                <span class="label-sm error-text">클라우드 백업과 계정이 영구 삭제됩니다.</span>
+                <div class="confirm-actions">
+                  <button id="cloud-withdraw-cancel-btn" type="button" class="btn-pill-sm">취소</button>
+                  <button id="cloud-withdraw-confirm-btn" type="button" class="btn-danger-solid-sm">탈퇴 확인</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p id="cloud-sync-msg" class="label-sm muted" hidden aria-live="polite"></p>
+        </section>
+
         <!-- Backup & Local Sync Card -->
         <section aria-labelledby="sync-heading" class="card settings-card">
           <div class="card-head-block">
@@ -529,6 +600,13 @@
             </div>
           </div>
         </section>
+
+        <!-- Policy Links (same policy as 투두첩) -->
+        <footer class="settings-policy-footer">
+          <a href="./privacy.html" class="link-inline">개인정보 처리 안내</a>
+          <span class="muted" aria-hidden="true">·</span>
+          <a href="./terms.html" class="link-inline">이용 안내</a>
+        </footer>
       </main>
 
       <!-- Bottom Navigation Bar (Mobile / Tablet) -->
@@ -637,6 +715,7 @@
       </div>
     </div>
 
+    <script src="./js/cloud-sync.js"></script>
     <script src="./js/app.js"></script>
   </body>
 </html>

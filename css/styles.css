@@ -1364,6 +1364,80 @@ a:focus-visible {
   flex-shrink: 0;
 }
 
+/* Google Cloud Sync Card */
+.sync-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-sm);
+}
+
+.sync-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+}
+
+.badge-status.is-connected {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-weight: 600;
+}
+
+.cloud-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-md);
+}
+
+.btn-google-login {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 18px;
+  border-radius: var(--radius-full);
+  background: var(--surface-lowest);
+  color: var(--on-surface);
+  border: 1px solid var(--outline-variant);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color var(--duration-fast) var(--ease-out),
+              border-color var(--duration-fast) var(--ease-out);
+}
+
+.btn-google-login:hover {
+  background: var(--surface-low);
+  border-color: var(--primary);
+}
+
+.cloud-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-sm);
+  padding: var(--gutter-md);
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+}
+
+.cloud-withdraw-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-sm);
+  padding-top: 4px;
+}
+
+.settings-policy-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gutter-sm);
+  padding: var(--gutter-sm) 0 var(--gutter-md);
+}
+
 /* Responsive Visibility */
 .desktop-only-inline,
 .desktop-only-block,
