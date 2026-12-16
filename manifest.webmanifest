@@ -1,0 +1,37 @@
+{
+    "id":  "./",
+    "name":  "받아첩",
+    "short_name":  "받아첩",
+    "description":  "받아첩 — PWA",
+    "lang":  "ko",
+    "dir":  "ltr",
+    "start_url":  "./?source=pwa",
+    "scope":  "./",
+    "display":  "standalone",
+    "orientation":  "portrait",
+    "background_color":  "#E9EDF0",
+    "theme_color":  "#E9EDF0",
+    "categories":  [
+                       "utilities"
+                   ],
+    "icons":  [
+                  {
+                      "purpose":  "any",
+                      "type":  "image/png",
+                      "sizes":  "192x192",
+                      "src":  "icons/icon-192.png"
+                  },
+                  {
+                      "purpose":  "any",
+                      "type":  "image/png",
+                      "sizes":  "512x512",
+                      "src":  "icons/icon-512.png"
+                  },
+                  {
+                      "purpose":  "maskable",
+                      "type":  "image/png",
+                      "sizes":  "512x512",
+                      "src":  "icons/icon-maskable-512.png"
+                  }
+              ]
+}

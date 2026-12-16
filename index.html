@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#E9EDF0" />
+    <meta name="description" content="받아첩 — PWA" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="받아첩" />
+    <title>받아첩</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero">
+        <p class="eyebrow">Progressive Web App</p>
+        <h1 id="app-title">내 PWA</h1>
+        <p class="lede" id="app-lede">
+          이 폴더는 새 웹앱을 만들 때 복사하는 공통 템플릿입니다.
+          아래 <code>#app</code> 안에 본인 앱 UI를 넣으면 됩니다.
+        </p>
+        <div class="actions">
+          <button id="install-btn" type="button" hidden>홈 화면에 설치</button>
+          <button id="update-btn" type="button" class="ghost" hidden>업데이트 적용</button>
+        </div>
+        <p id="install-hint" class="hint">설치 버튼을 확인하는 중입니다.</p>
+      </header>
+
+      <section class="status" aria-label="앱 상태">
+        <article class="card">
+          <span>네트워크</span>
+          <strong id="net-state">확인 중</strong>
+        </article>
+        <article class="card">
+          <span>실행 형태</span>
+          <strong id="display-state">브라우저 탭</strong>
+        </article>
+        <article class="card">
+          <span>서비스 워커</span>
+          <strong id="sw-state">확인 중</strong>
+          <span id="sw-version"></span>
+        </article>
+      </section>
+
+      <main id="app" class="panel" aria-label="앱 본문">
+        <h2>여기부터 앱을 만드세요</h2>
+        <p>
+          <code>js/app.js</code> 의 <code>initApp()</code> 에 로직을 추가하거나,
+          이 <code>#app</code> 안 HTML을 바꿔도 됩니다.
+        </p>
+      </main>
+
+      <section class="panel" aria-labelledby="cache-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="cache-title">캐시된 파일</h2>
+            <p>서비스 워커가 이 오리진에 저장해 둔 응답입니다.</p>
+          </div>
+          <button id="refresh-cache" type="button" class="ghost">목록 새로고침</button>
+        </div>
+        <ul id="cache-list"></ul>
+      </section>
+
+      <footer>
+        로컬 확인: <code>serve.cmd</code> (포트는 상위 <code>dev-ports.json</code>)
+      </footer>
+    </div>
+    <script src="./js/app.js"></script>
+  </body>
+</html>
