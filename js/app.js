@@ -304,6 +304,11 @@
     browserEnvMsg: document.getElementById("browser-env-msg"),
     browserEnvActionBtn: document.getElementById("browser-env-action-btn"),
     browserEnvDismissBtn: document.getElementById("browser-env-dismiss-btn"),
+
+    // Update Complete Modal
+    updateCompleteModal: document.getElementById("update-complete-modal"),
+    updateCompleteVersion: document.getElementById("update-complete-version"),
+    updateCompleteOkBtn: document.getElementById("update-complete-ok-btn"),
   };
 
   /* ---------- Utilities ---------- */
@@ -1527,9 +1532,22 @@
     });
 
     // PWA update banner
-    el.pwaUpdateReloadBtn.addEventListener("click", () => {
+    el.pwaUpdateReloadBtn.addEventListener("click", async () => {
+      try {
+        sessionStorage.setItem("badacheop_update_complete_pending", "1");
+      } catch (_) {}
+      el.pwaUpdateBanner.hidden = true;
+      if ("caches" in window) {
+        try {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        } catch (_) {}
+      }
       if (state.swWaiting) {
         state.swWaiting.postMessage({ type: "SKIP_WAITING" });
+        setTimeout(() => {
+          window.location.reload();
+        }, 400);
       } else {
         window.location.reload();
       }
@@ -1537,6 +1555,17 @@
     el.pwaUpdateDismissBtn.addEventListener("click", () => {
       el.pwaUpdateBanner.hidden = true;
     });
+
+    if (el.updateCompleteOkBtn) {
+      el.updateCompleteOkBtn.addEventListener("click", () => {
+        el.updateCompleteModal.hidden = true;
+      });
+      el.updateCompleteModal.addEventListener("click", (e) => {
+        if (e.target === el.updateCompleteModal) {
+          el.updateCompleteModal.hidden = true;
+        }
+      });
+    }
 
     window.addEventListener("online", updateNetworkBadge);
     window.addEventListener("offline", updateNetworkBadge);
@@ -1582,6 +1611,17 @@
 
   async function registerServiceWorker() {
     let currentBuild = await fetchBuildVersion();
+    try {
+      if (sessionStorage.getItem("badacheop_update_complete_pending") === "1") {
+        sessionStorage.removeItem("badacheop_update_complete_pending");
+        if (el.updateCompleteModal) {
+          if (el.updateCompleteVersion) {
+            el.updateCompleteVersion.textContent = `빌드 ${currentBuild}`;
+          }
+          el.updateCompleteModal.hidden = false;
+        }
+      }
+    } catch (_) {}
     let baselineSig = await fetchAssetSignature();
     let swReg = null;
     let bannerShown = false;
