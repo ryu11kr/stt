@@ -105,6 +105,9 @@ body {
   font-size: 14px;
   line-height: 22px;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-y: contain;
 }
 
 button,
@@ -300,6 +303,7 @@ a:focus-visible {
   position: sticky;
   top: 0;
   z-index: 30;
+  padding-top: env(safe-area-inset-top);
   background: var(--surface);
   border-bottom: 1px solid var(--outline-variant);
 }
@@ -397,7 +401,7 @@ a:focus-visible {
   border: none;
   background: transparent;
   padding: 0;
-  font-size: 14px;
+  font-size: 16px;
   color: var(--on-surface);
   outline: none;
 }
@@ -1102,7 +1106,7 @@ a:focus-visible {
   border-radius: var(--radius-full);
   background: var(--surface-low);
   border: 1px solid var(--outline-variant);
-  font-size: 15px;
+  font-size: 16px;
   outline: none;
 }
 
@@ -1226,7 +1230,7 @@ a:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--surface-lowest);
   border: 1px solid var(--outline-variant);
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .pwa-install-head {
