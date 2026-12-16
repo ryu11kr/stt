@@ -166,6 +166,15 @@
       timerId: null,
       recognition: null,
       wakeLockSentinel: null,
+      mediaRecorder: null,
+      mediaStream: null,
+      audioChunks: [],
+      audioMimeType: "",
+    },
+    playback: {
+      audioEl: null,
+      objectUrl: null,
+      noteId: null,
     },
     deferredInstallPrompt: null,
     swWaiting: null,
@@ -251,11 +260,21 @@
     editorDeleteConfirm: document.getElementById("editor-delete-confirm"),
     editorDeleteCancelBtn: document.getElementById("editor-delete-cancel-btn"),
     editorDeleteConfirmBtn: document.getElementById("editor-delete-confirm-btn"),
+    editorAudioBar: document.getElementById("editor-audio-bar"),
+    editorAudioPlayBtn: document.getElementById("editor-audio-play-btn"),
+    editorAudioPlayIcon: document.getElementById("editor-audio-play-icon"),
+    editorAudioPlayLabel: document.getElementById("editor-audio-play-label"),
+    editorAudioTime: document.getElementById("editor-audio-time"),
 
     // Mobile modal
     noteModal: document.getElementById("note-modal"),
     closeModalBtn: document.getElementById("close-modal-btn"),
     modalMeta: document.getElementById("modal-meta"),
+    modalAudioBar: document.getElementById("modal-audio-bar"),
+    modalAudioPlayBtn: document.getElementById("modal-audio-play-btn"),
+    modalAudioPlayIcon: document.getElementById("modal-audio-play-icon"),
+    modalAudioPlayLabel: document.getElementById("modal-audio-play-label"),
+    modalAudioTime: document.getElementById("modal-audio-time"),
     modalCatGroup: document.getElementById("modal-cat-group"),
     modalTitleInput: document.getElementById("modal-title-input"),
     modalBodyInput: document.getElementById("modal-body-input"),
@@ -590,6 +609,13 @@
 
       card.appendChild(head);
       card.appendChild(body);
+      if (note.hasAudio) {
+        const audioChip = document.createElement("span");
+        audioChip.className = "note-audio-chip";
+        audioChip.innerHTML =
+          '<span class="material-symbols-outlined icon-xs" aria-hidden="true">graphic_eq</span><span>음성 포함</span>';
+        card.appendChild(audioChip);
+      }
 
       card.addEventListener("click", () => {
         state.selectedNoteId = note.id;
@@ -644,6 +670,13 @@
     el.editorBody.value = note.body;
     el.editorCharCount.textContent = `${note.body.length}자`;
     setDesktopEditorDirty(false);
+    refreshAudioBarForNote(
+      note.id,
+      el.editorAudioBar,
+      el.editorAudioPlayIcon,
+      el.editorAudioPlayLabel,
+      el.editorAudioTime
+    );
 
     renderEditorCatChips(el.editorCatGroup, note.category, (newCat) => {
       note.category = newCat;
@@ -667,6 +700,13 @@
     el.modalCharCount.textContent = `${note.body.length}자`;
     el.modalDeleteConfirm.hidden = true;
     el.modalToast.hidden = true;
+    refreshAudioBarForNote(
+      note.id,
+      el.modalAudioBar,
+      el.modalAudioPlayIcon,
+      el.modalAudioPlayLabel,
+      el.modalAudioTime
+    );
 
     const selectModalCat = (cat) => {
       state.modalCategoryDraft = cat;
@@ -677,8 +717,197 @@
   }
 
   function closeNoteModal() {
+    stopAudioPlayback();
     el.noteModal.hidden = true;
     state.modalNoteId = null;
+  }
+
+  /* ---------- Local Audio Recording & Playback (IndexedDB only) ---------- */
+  function stopAudioPlayback() {
+    if (state.playback.audioEl) {
+      try {
+        state.playback.audioEl.pause();
+      } catch (_) {}
+      state.playback.audioEl = null;
+    }
+    if (state.playback.objectUrl) {
+      URL.revokeObjectURL(state.playback.objectUrl);
+      state.playback.objectUrl = null;
+    }
+    state.playback.noteId = null;
+    [
+      [el.editorAudioPlayIcon, el.editorAudioPlayLabel],
+      [el.modalAudioPlayIcon, el.modalAudioPlayLabel],
+    ].forEach(([iconEl, labelEl]) => {
+      if (iconEl) iconEl.textContent = "play_arrow";
+      if (labelEl) labelEl.textContent = "음성 듣기";
+    });
+  }
+
+  async function refreshAudioBarForNote(noteId, barEl, iconEl, labelEl, timeEl) {
+    if (!barEl) return;
+    stopAudioPlayback();
+    barEl.hidden = true;
+    if (!window.BadacheopAudioStore || !noteId) return;
+    try {
+      const rec = await window.BadacheopAudioStore.getAudio(noteId);
+      if (!rec || !rec.blob) return;
+      if (iconEl) iconEl.textContent = "play_arrow";
+      if (labelEl) labelEl.textContent = "음성 듣기";
+      if (timeEl) timeEl.textContent = formatDuration(rec.durationSec || 0);
+      barEl.hidden = false;
+    } catch (_) {}
+  }
+
+  async function toggleAudioPlayback(noteId, iconEl, labelEl, timeEl) {
+    if (!window.BadacheopAudioStore || !noteId) return;
+
+    if (state.playback.audioEl && state.playback.noteId === noteId) {
+      if (state.playback.audioEl.paused) {
+        state.playback.audioEl.play().catch(() => {});
+        if (iconEl) iconEl.textContent = "pause";
+        if (labelEl) labelEl.textContent = "일시정지";
+      } else {
+        state.playback.audioEl.pause();
+        if (iconEl) iconEl.textContent = "play_arrow";
+        if (labelEl) labelEl.textContent = "이어 듣기";
+      }
+      return;
+    }
+
+    stopAudioPlayback();
+    try {
+      const rec = await window.BadacheopAudioStore.getAudio(noteId);
+      if (!rec || !rec.blob) return;
+      const url = URL.createObjectURL(rec.blob);
+      const audio = new Audio(url);
+      state.playback.audioEl = audio;
+      state.playback.objectUrl = url;
+      state.playback.noteId = noteId;
+
+      audio.addEventListener("timeupdate", () => {
+        if (timeEl) {
+          const cur = formatDuration(audio.currentTime || 0);
+          const tot = formatDuration(
+            Number.isFinite(audio.duration) ? audio.duration : rec.durationSec || 0
+          );
+          timeEl.textContent = `${cur} / ${tot}`;
+        }
+      });
+
+      audio.addEventListener("ended", () => {
+        if (iconEl) iconEl.textContent = "play_arrow";
+        if (labelEl) labelEl.textContent = "다시 듣기";
+        if (timeEl) timeEl.textContent = formatDuration(rec.durationSec || 0);
+      });
+
+      await audio.play();
+      if (iconEl) iconEl.textContent = "pause";
+      if (labelEl) labelEl.textContent = "일시정지";
+    } catch (_) {
+      stopAudioPlayback();
+    }
+  }
+
+  async function startMediaRecorder() {
+    if (
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getUserMedia !== "function" ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (state.dictation.status === "idle") {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+      const mimeType = candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      state.dictation.mediaStream = stream;
+      state.dictation.mediaRecorder = recorder;
+      state.dictation.audioChunks = [];
+      state.dictation.audioMimeType = mimeType || recorder.mimeType || "audio/webm";
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          state.dictation.audioChunks.push(e.data);
+        }
+      };
+      recorder.start(500);
+    } catch (_) {
+      state.dictation.mediaRecorder = null;
+      state.dictation.mediaStream = null;
+      state.dictation.audioChunks = [];
+    }
+  }
+
+  function pauseMediaRecorder() {
+    const rec = state.dictation.mediaRecorder;
+    if (rec && rec.state === "recording" && typeof rec.pause === "function") {
+      try {
+        rec.pause();
+      } catch (_) {}
+    }
+  }
+
+  function resumeMediaRecorder() {
+    const rec = state.dictation.mediaRecorder;
+    if (rec && rec.state === "paused" && typeof rec.resume === "function") {
+      try {
+        rec.resume();
+      } catch (_) {}
+    }
+  }
+
+  function releaseMediaStream() {
+    if (state.dictation.mediaStream) {
+      state.dictation.mediaStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch (_) {}
+      });
+      state.dictation.mediaStream = null;
+    }
+  }
+
+  function stopMediaRecorderAndCollect() {
+    return new Promise((resolve) => {
+      const rec = state.dictation.mediaRecorder;
+      const mime = state.dictation.audioMimeType || "audio/webm";
+      state.dictation.mediaRecorder = null;
+
+      if (!rec || rec.state === "inactive") {
+        releaseMediaStream();
+        state.dictation.audioChunks = [];
+        resolve(null);
+        return;
+      }
+
+      rec.onstop = () => {
+        const chunks = state.dictation.audioChunks.slice();
+        state.dictation.audioChunks = [];
+        releaseMediaStream();
+        if (chunks.length === 0) {
+          resolve(null);
+          return;
+        }
+        resolve(new Blob(chunks, { type: mime }));
+      };
+
+      try {
+        rec.stop();
+      } catch (_) {
+        releaseMediaStream();
+        state.dictation.audioChunks = [];
+        resolve(null);
+      }
+    });
   }
 
   /* ---------- Export & Clipboard ---------- */
@@ -999,6 +1228,7 @@
   }
 
   function startDictation() {
+    stopAudioPlayback();
     state.dictation.committedText = el.transcriptInput.value;
     state.dictation.interimText = "";
     state.dictation.elapsedSec = 0;
@@ -1006,6 +1236,7 @@
     updateDictationUI();
     startTimer();
     startRecognitionInstance();
+    startMediaRecorder();
     requestWakeLock();
   }
 
@@ -1014,6 +1245,7 @@
     state.dictation.committedText = el.transcriptInput.value;
     state.dictation.interimText = "";
     stopRecognitionInstance();
+    pauseMediaRecorder();
     releaseWakeLock();
     updateDictationUI();
   }
@@ -1023,11 +1255,13 @@
     state.dictation.committedText = el.transcriptInput.value;
     updateDictationUI();
     startRecognitionInstance();
+    resumeMediaRecorder();
     requestWakeLock();
   }
 
   function cancelDictation() {
     stopRecognitionInstance();
+    stopMediaRecorderAndCollect();
     stopTimer();
     releaseWakeLock();
     state.dictation.status = "idle";
@@ -1039,20 +1273,36 @@
     updateDictationUI();
   }
 
-  function saveCurrentPadNote(durationSec) {
+  async function saveCurrentPadNote(durationSec, audioBlobPromise) {
     const body = el.transcriptInput.value.trim();
-    if (!body) {
+    const audioBlob = audioBlobPromise ? await audioBlobPromise : null;
+    if (!body && !audioBlob) {
       showToast(el.saveToast, el.saveToastText, "저장할 텍스트가 없습니다.");
       return;
     }
 
+    const noteId = "note-" + Date.now();
+    let hasAudio = false;
+    if (audioBlob && window.BadacheopAudioStore) {
+      try {
+        await window.BadacheopAudioStore.saveAudio(
+          noteId,
+          audioBlob,
+          audioBlob.type,
+          durationSec || 0
+        );
+        hasAudio = true;
+      } catch (_) {}
+    }
+
     const newNote = {
-      id: "note-" + Date.now(),
-      title: deriveTitle(body),
-      body,
+      id: noteId,
+      title: deriveTitle(body || "음성 메모"),
+      body: body || "(음성 녹음만 저장됨)",
       category: state.recordCategory,
       createdAt: Date.now(),
       durationSec: durationSec || 0,
+      hasAudio,
     };
 
     state.notes.unshift(newNote);
@@ -1064,11 +1314,18 @@
     state.dictation.interimText = "";
     renderNotesList();
     if (isDesktopViewport()) renderDesktopEditor();
-    showToast(el.saveToast, el.saveToastText, "저장됨 · 기기 보관함에 안전하게 기록되었습니다.");
+    showToast(
+      el.saveToast,
+      el.saveToastText,
+      hasAudio
+        ? "저장됨 · 텍스트와 기기 내 음성 녹음이 저장되었습니다."
+        : "저장됨 · 기기 보관함에 안전하게 기록되었습니다."
+    );
   }
 
   function stopAndSaveDictation() {
     const duration = state.dictation.elapsedSec;
+    const audioPromise = stopMediaRecorderAndCollect();
     stopRecognitionInstance();
     stopTimer();
     releaseWakeLock();
@@ -1078,7 +1335,7 @@
     updateDictationUI();
 
     if (state.prefs.autoSave || el.transcriptInput.value.trim().length > 0) {
-      saveCurrentPadNote(duration);
+      saveCurrentPadNote(duration, audioPromise);
     }
   }
 
@@ -1329,12 +1586,39 @@
       el.editorDeleteConfirm.hidden = true;
     });
     el.editorDeleteConfirmBtn.addEventListener("click", () => {
-      state.notes = state.notes.filter((n) => n.id !== state.selectedNoteId);
+      const deletedId = state.selectedNoteId;
+      stopAudioPlayback();
+      if (window.BadacheopAudioStore && deletedId) {
+        window.BadacheopAudioStore.deleteAudio(deletedId);
+      }
+      state.notes = state.notes.filter((n) => n.id !== deletedId);
       state.selectedNoteId = state.notes[0] ? state.notes[0].id : null;
       saveJSON(STORAGE_KEYS.notes, state.notes);
       renderNotesList();
       renderDesktopEditor();
     });
+
+    if (el.editorAudioPlayBtn) {
+      el.editorAudioPlayBtn.addEventListener("click", () => {
+        toggleAudioPlayback(
+          state.selectedNoteId,
+          el.editorAudioPlayIcon,
+          el.editorAudioPlayLabel,
+          el.editorAudioTime
+        );
+      });
+    }
+
+    if (el.modalAudioPlayBtn) {
+      el.modalAudioPlayBtn.addEventListener("click", () => {
+        toggleAudioPlayback(
+          state.modalNoteId,
+          el.modalAudioPlayIcon,
+          el.modalAudioPlayLabel,
+          el.modalAudioTime
+        );
+      });
+    }
 
     // Mobile modal events
     el.closeModalBtn.addEventListener("click", closeNoteModal);
@@ -1397,8 +1681,13 @@
       el.modalDeleteConfirm.hidden = true;
     });
     el.modalDeleteConfirmBtn.addEventListener("click", () => {
-      state.notes = state.notes.filter((n) => n.id !== state.modalNoteId);
-      if (state.selectedNoteId === state.modalNoteId) {
+      const deletedId = state.modalNoteId;
+      stopAudioPlayback();
+      if (window.BadacheopAudioStore && deletedId) {
+        window.BadacheopAudioStore.deleteAudio(deletedId);
+      }
+      state.notes = state.notes.filter((n) => n.id !== deletedId);
+      if (state.selectedNoteId === deletedId) {
         state.selectedNoteId = state.notes[0] ? state.notes[0].id : null;
       }
       saveJSON(STORAGE_KEYS.notes, state.notes);

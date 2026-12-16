@@ -1438,6 +1438,54 @@ a:focus-visible {
   padding: var(--gutter-sm) 0 var(--gutter-md);
 }
 
+/* Local Audio Playback Bar */
+.audio-player-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-sm);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+}
+
+.btn-audio-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.btn-audio-play:hover {
+  background: var(--primary-container);
+}
+
+.badge-audio-local {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface-variant);
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.note-audio-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 /* Responsive Visibility */
 .desktop-only-inline,
 .desktop-only-block,

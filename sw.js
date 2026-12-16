@@ -12,6 +12,7 @@ const APP_SHELL = [
   "./terms.html",
   "./css/styles.css",
   "./js/app.js",
+  "./js/audio-store.js",
   "./js/cloud-sync.js",
   "./version.json",
   "./manifest.webmanifest",
