@@ -231,6 +231,7 @@
 
     // Dedicated Detail View
     detailBackHomeBtn: document.getElementById("detail-back-home-btn"),
+    detailToListBtn: document.getElementById("detail-to-list-btn"),
     detailSelectedCat: document.getElementById("detail-selected-cat"),
     modalMeta: document.getElementById("modal-meta"),
     modalCatGroup: document.getElementById("modal-cat-group"),
@@ -966,14 +967,16 @@
         el.transcriptInput.value = state.dictation.committedText;
         return;
       }
+      const formattedInterim = applyInlineFormatCommands(interim);
       const cleanInterim = state.dictation.committedText.endsWith("\n")
-        ? interim.replace(/^\s+/, "")
-        : interim;
+        ? formattedInterim.replace(/^\s+/, "")
+        : formattedInterim;
       state.dictation.interimText = cleanInterim;
       const sep =
         cleanInterim &&
         state.dictation.committedText &&
-        !/[\s\n]$/.test(state.dictation.committedText)
+        !/[\s\n]$/.test(state.dictation.committedText) &&
+        !/^\n/.test(cleanInterim)
           ? " "
           : "";
       el.transcriptInput.value = state.dictation.committedText + sep + cleanInterim;
@@ -1021,28 +1024,67 @@
     return false;
   }
 
+  /** 문장 중간에 포함된 서식 음성 명령(줄바꿈·문단 나누기 등)을 치환 */
+  function applyInlineFormatCommands(text) {
+    if (!text || !state.voiceCommands.enabled) return text;
+    const rules = [
+      { key: "paragraph", rep: "\n\n" },
+      { key: "newline", rep: "\n" },
+      { key: "period", rep: ". " },
+      { key: "comma", rep: ", " },
+      { key: "question", rep: "? " },
+    ]
+      .map((r) => {
+        const raw = String(state.voiceCommands[r.key] || "").replace(/\s+/g, "");
+        return raw ? { ...r, compact: raw } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.compact.length - a.compact.length);
+
+    let out = String(text);
+    rules.forEach(({ compact, rep }) => {
+      const pattern = compact
+        .split("")
+        .map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+        .join("\\s*");
+      const re = new RegExp(`(^|\\s)${pattern}(?=\\s|$|[.,?!~…·。，！？])`, "g");
+      out = out.replace(re, (_, leading) => {
+        if (rep.startsWith("\n")) return rep;
+        return (leading ? "" : "") + rep;
+      });
+    });
+    out = out.replace(/\n[ \t]+/g, "\n");
+    return out;
+  }
+
   /** 확정된 문장 한 조각을 메모장에 반영 (음성 명령 포함) */
   function commitFinalPiece(piece) {
     const cmd = matchVoiceCommand(piece);
     if (cmd) {
       if (cmd.prefix) {
+        const formattedPrefix = applyInlineFormatCommands(cmd.prefix);
         const sep =
-          state.dictation.committedText && !/[\s\n]$/.test(state.dictation.committedText)
+          state.dictation.committedText &&
+          !/[\s\n]$/.test(state.dictation.committedText) &&
+          !/^\n/.test(formattedPrefix)
             ? " "
             : "";
-        state.dictation.committedText += sep + cmd.prefix;
+        state.dictation.committedText += sep + formattedPrefix;
         el.transcriptInput.value = state.dictation.committedText;
       }
       executeVoiceAction(cmd.action);
       return true;
     }
-    const trimmed = piece.trim();
-    if (trimmed) {
+    const formatted = applyInlineFormatCommands(piece);
+    const cleaned = formatted.replace(/^[ \t]+|[ \t]+$/g, "");
+    if (cleaned) {
       const sep =
-        state.dictation.committedText && !/[\s\n]$/.test(state.dictation.committedText)
+        state.dictation.committedText &&
+        !/[\s\n]$/.test(state.dictation.committedText) &&
+        !/^\n/.test(cleaned)
           ? " "
           : "";
-      state.dictation.committedText += sep + trimmed;
+      state.dictation.committedText += sep + cleaned;
     }
     return false;
   }
@@ -1581,6 +1623,9 @@
     // Dedicated detail view events + Android/Browser back (popstate)
     if (el.detailBackHomeBtn) {
       el.detailBackHomeBtn.addEventListener("click", () => closeNoteModal(false));
+    }
+    if (el.detailToListBtn) {
+      el.detailToListBtn.addEventListener("click", () => closeNoteModal(false));
     }
     window.addEventListener("popstate", (e) => {
       const st = e.state;
