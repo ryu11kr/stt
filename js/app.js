@@ -724,6 +724,12 @@
     });
   }
 
+  function autoResizeDetailBody() {
+    if (!el.modalBodyInput) return;
+    el.modalBodyInput.style.height = "auto";
+    el.modalBodyInput.style.height = `${Math.max(180, el.modalBodyInput.scrollHeight)}px`;
+  }
+
   /* ---------- Dedicated Detail View & History (popstate) ---------- */
   function openNoteModal(noteId, fromPopstate) {
     const note = state.notes.find((n) => n.id === noteId);
@@ -753,6 +759,8 @@
     };
     renderEditorCatChips(el.modalCatGroup, state.modalCategoryDraft, selectModalCat);
     switchView("detail");
+    autoResizeDetailBody();
+    requestAnimationFrame(autoResizeDetailBody);
 
     if (!fromPopstate && window.history && typeof window.history.pushState === "function") {
       const nextState = { view: "detail", noteId: note.id };
@@ -1312,6 +1320,7 @@
       if (d.status === "recording") startSegment();
     } catch (err) {
       if (session !== d.sessionId) return;
+      if (d.pipeline === "speech") return;
       const denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
       setSpeechNotice(
         denied
@@ -1826,7 +1835,7 @@
     updateDictationUI();
     startTimer();
 
-    // 단일 파이프라인: webkitSpeechRecognition 과 getUserMedia 를 절대 동시에 실행하지 않는다
+    // 단일 파이프라인: iOS에서는 webkitSpeechRecognition 과 getUserMedia 를 절대 동시 실행하지 않는다
     if (useWhisper()) {
       d.pipeline = "whisper";
       primeAudioContext();
@@ -1834,6 +1843,10 @@
     } else if (SpeechRecognitionAPI) {
       d.pipeline = "speech";
       startRecognitionInstance();
+      if (!IS_IOS) {
+        // 비-iOS Web Speech 폴백: 로컬 다시 듣기(IndexedDB)용 음성도 함께 보관
+        startWhisperPipeline();
+      }
     } else {
       d.pipeline = "record-only";
       primeAudioContext();
@@ -1853,6 +1866,7 @@
       stopWaveform();
     } else {
       stopRecognitionInstance();
+      if (!IS_IOS) stopCurrentSegment();
     }
     releaseWakeLock();
     updateDictationUI();
@@ -1869,6 +1883,7 @@
       startWhisperPipeline(); // 살아 있는 스트림은 재사용 (권한 재요청 없음)
     } else {
       startRecognitionInstance();
+      if (!IS_IOS) startWhisperPipeline();
     }
     requestWakeLock();
   }
@@ -1879,7 +1894,7 @@
     d.sessionId += 1; // 대기 중인 변환 결과 버림
     d.status = "idle";
     stopRecognitionInstance();
-    if (pipeline === "whisper" || pipeline === "record-only") {
+    if (pipeline === "whisper" || pipeline === "record-only" || !IS_IOS) {
       stopCurrentSegment().then(releaseMediaStream);
       closeAudioContext();
       d.segments = [];
@@ -1963,6 +1978,11 @@
 
     if (pipeline === "whisper" || pipeline === "record-only") {
       finishWhisperAndSave(duration, pipeline === "whisper");
+      return;
+    }
+
+    if (!IS_IOS && (state.dictation.mediaRecorder || state.dictation.segments.length > 0)) {
+      finishWhisperAndSave(duration, false);
       return;
     }
 
@@ -2275,6 +2295,7 @@
     });
     el.modalBodyInput.addEventListener("input", () => {
       el.modalCharCount.textContent = `${el.modalBodyInput.value.length}자`;
+      autoResizeDetailBody();
     });
 
     el.saveNoteEditBtn.addEventListener("click", () => {

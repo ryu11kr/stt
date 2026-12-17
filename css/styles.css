@@ -1588,6 +1588,12 @@ a:focus-visible {
   gap: var(--gutter-md);
 }
 
+#modal-body-input {
+  overflow: hidden;
+  resize: none;
+  min-height: 180px;
+}
+
 .detail-delete-idle {
   display: flex;
   align-items: center;
