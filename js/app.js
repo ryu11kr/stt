@@ -770,9 +770,14 @@
   }
 
   function insertTextAtPad(addition) {
-    const current = el.transcriptInput.value;
-    el.transcriptInput.value = current + addition;
-    state.dictation.committedText = el.transcriptInput.value;
+    const base =
+      state.dictation.status === "idle"
+        ? el.transcriptInput.value
+        : state.dictation.committedText;
+    const next = base + addition;
+    state.dictation.committedText = next;
+    el.transcriptInput.value = next;
+    el.transcriptInput.scrollTop = el.transcriptInput.scrollHeight;
     updateManualSaveVisibility();
   }
 
@@ -815,7 +820,7 @@
         break;
       }
       case "pause":
-        if (state.dictation.status === "recording") pauseDictation();
+        if (state.dictation.status === "recording") pauseDictation({ keepMic: true });
         break;
       case "resume":
         if (state.dictation.status === "paused") resumeDictation();
@@ -944,20 +949,34 @@
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
         const res = event.results[i];
         const piece = res[0] ? res[0].transcript : "";
+        if (state.dictation.status === "paused") {
+          if (res.isFinal) {
+            handlePausedVoiceCommand(piece);
+          }
+          continue;
+        }
         if (res.isFinal) {
           commitFinalPiece(piece);
         } else {
           interim += piece;
         }
       }
-      state.dictation.interimText = interim;
+      if (state.dictation.status === "paused") {
+        state.dictation.interimText = "";
+        el.transcriptInput.value = state.dictation.committedText;
+        return;
+      }
+      const cleanInterim = state.dictation.committedText.endsWith("\n")
+        ? interim.replace(/^\s+/, "")
+        : interim;
+      state.dictation.interimText = cleanInterim;
       const sep =
-        interim &&
+        cleanInterim &&
         state.dictation.committedText &&
         !/[\s\n]$/.test(state.dictation.committedText)
           ? " "
           : "";
-      el.transcriptInput.value = state.dictation.committedText + sep + interim;
+      el.transcriptInput.value = state.dictation.committedText + sep + cleanInterim;
       el.transcriptInput.scrollTop = el.transcriptInput.scrollHeight;
     };
 
@@ -972,7 +991,7 @@
 
     rec.onend = () => {
       if (state.dictation.recognition !== rec) return;
-      if (state.dictation.status !== "recording") return;
+      if (state.dictation.status !== "recording" && state.dictation.status !== "paused") return;
       if (IS_IOS) {
         // iOS: onend 안에서 start() 자동 재호출 금지 (권한 재요청·오디오 세션 충돌)
         state.dictation.recognition = null;
@@ -989,6 +1008,17 @@
     try {
       rec.start();
     } catch (_) {}
+  }
+
+  /** 일시정지 중에는 계속하기 / 저장하고 종료 / 녹음 취소 명령만 감지 */
+  function handlePausedVoiceCommand(piece) {
+    const cmd = matchVoiceCommand(piece);
+    if (!cmd) return false;
+    if (cmd.action === "resume" || cmd.action === "stop" || cmd.action === "cancel") {
+      executeVoiceAction(cmd.action);
+      return true;
+    }
+    return false;
   }
 
   /** 확정된 문장 한 조각을 메모장에 반영 (음성 명령 포함) */
@@ -1088,12 +1118,17 @@
     requestWakeLock();
   }
 
-  function pauseDictation() {
+  function pauseDictation(options) {
+    const keepMic = Boolean(options && options.keepMic);
     const d = state.dictation;
     d.status = "paused";
-    d.committedText = el.transcriptInput.value;
+    if (!keepMic) {
+      d.committedText = el.transcriptInput.value;
+      stopRecognitionInstance();
+    } else {
+      el.transcriptInput.value = d.committedText;
+    }
     d.interimText = "";
-    stopRecognitionInstance();
     releaseWakeLock();
     updateDictationUI();
   }
@@ -1104,7 +1139,9 @@
     d.committedText = el.transcriptInput.value;
     setSpeechNotice("");
     updateDictationUI();
-    startRecognitionInstance();
+    if (!d.recognition) {
+      startRecognitionInstance();
+    }
     requestWakeLock();
   }
 
@@ -1176,7 +1213,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       const active = state.saveModalCategoryDraft === cat;
-      btn.className = "chip" + (active ? " is-active" : "");
+      btn.className = "chip" + (active ? " is-selected" : "");
       btn.textContent = cat;
       btn.setAttribute("aria-pressed", String(active));
       btn.addEventListener("click", () => {
@@ -1907,11 +1944,19 @@
         if (v && v.build) return String(v.build);
       }
     } catch (_) {}
-    return "1";
+    return null;
+  }
+
+  function getBuildFromScriptUrl(scriptUrl) {
+    try {
+      return new URL(scriptUrl).searchParams.get("build");
+    } catch (_) {
+      return null;
+    }
   }
 
   async function registerServiceWorker() {
-    let currentBuild = await fetchBuildVersion();
+    let currentBuild = (await fetchBuildVersion()) || "1";
     try {
       if (sessionStorage.getItem("badacheop_update_complete_pending") === "1") {
         sessionStorage.removeItem("badacheop_update_complete_pending");
@@ -1942,7 +1987,11 @@
     }
 
     function showUpdateBannerIfWaiting(waitingWorker) {
-      if (!navigator.serviceWorker.controller || !waitingWorker) return;
+      const ctrl = navigator.serviceWorker.controller;
+      if (!ctrl || !waitingWorker) return;
+      const ctrlBuild = getBuildFromScriptUrl(ctrl.scriptURL);
+      const waitBuild = getBuildFromScriptUrl(waitingWorker.scriptURL);
+      if (ctrlBuild && waitBuild && ctrlBuild === waitBuild) return;
       showUpdateBanner(waitingWorker);
     }
 
@@ -1981,8 +2030,9 @@
       if (!swReg) return;
       try {
         const nextBuild = await fetchBuildVersion();
-        if (Number(nextBuild) > Number(currentBuild) || nextBuild !== currentBuild) {
-          const buildIncreased = Number(nextBuild) > Number(currentBuild);
+        if (!nextBuild) return;
+        const buildIncreased = Number(nextBuild) > Number(currentBuild);
+        if (buildIncreased) {
           currentBuild = nextBuild;
           swReg = await navigator.serviceWorker.register(
             `./sw.js?build=${encodeURIComponent(currentBuild)}`
@@ -1990,14 +2040,9 @@
           attachWaitingListener(swReg);
           if (swReg.waiting) {
             showUpdateBannerIfWaiting(swReg.waiting);
-          } else if (isLocalDev && buildIncreased) {
+          } else if (isLocalDev) {
             showUpdateBanner(null);
           }
-        } else {
-          await swReg.update();
-        }
-        if (swReg.waiting) {
-          showUpdateBannerIfWaiting(swReg.waiting);
         }
       } catch (_) {}
     }
