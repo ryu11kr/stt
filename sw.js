@@ -50,7 +50,9 @@ self.addEventListener("fetch", (event) => {
 
   if (
     request.mode === "navigate" ||
-    url.pathname.endsWith("/version.json")
+    url.pathname.endsWith("/version.json") ||
+    url.pathname.startsWith("/js/") ||
+    url.pathname.startsWith("/css/")
   ) {
     event.respondWith(networkFirst(request));
     return;
