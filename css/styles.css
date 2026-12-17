@@ -231,10 +231,13 @@ a:focus-visible {
 }
 
 /* PWA Update Banner */
-.pwa-banner {
+.top-sticky-stack {
   position: sticky;
   top: 0;
-  z-index: 50;
+  z-index: 40;
+}
+
+.pwa-banner {
   background: var(--primary);
   color: var(--on-primary);
 }
@@ -301,9 +304,6 @@ a:focus-visible {
 
 /* Header */
 .app-header {
-  position: sticky;
-  top: 0;
-  z-index: 30;
   padding-top: env(safe-area-inset-top);
   background: var(--surface);
   border-bottom: 1px solid var(--outline-variant);
