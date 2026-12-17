@@ -204,6 +204,9 @@
   const el = {
     html: document.documentElement,
     themeMeta: document.querySelector('meta[name="theme-color"]'),
+    appHeader: document.querySelector(".app-header"),
+    brandHomeBtn: document.getElementById("brand-home-btn"),
+    headerBackHomeBtn: document.getElementById("header-back-home-btn"),
     headerSubtitle: document.getElementById("header-subtitle"),
     syncBadge: document.getElementById("sync-badge"),
     syncBadgeText: document.getElementById("sync-badge-text"),
@@ -527,6 +530,10 @@
     const settingsIcon = el.navSettingsBtn.querySelector(".material-symbols-outlined");
     if (homeIcon) homeIcon.classList.toggle("icon-filled", isHome);
     if (settingsIcon) settingsIcon.classList.toggle("icon-filled", isSettings);
+
+    if (el.appHeader) el.appHeader.classList.toggle("is-subview", !isHome);
+    if (el.headerBackHomeBtn) el.headerBackHomeBtn.hidden = isHome;
+    if (el.desktopSettingsBtn) el.desktopSettingsBtn.hidden = !isHome;
 
     if (isHome) {
       el.headerSubtitle.textContent = "실시간 음성 받아쓰기";
@@ -1835,7 +1842,7 @@
     updateDictationUI();
     startTimer();
 
-    // 단일 파이프라인: iOS에서는 webkitSpeechRecognition 과 getUserMedia 를 절대 동시 실행하지 않는다
+    // 단일 파이프라인: SpeechRecognition 과 getUserMedia 를 절대 동시 실행하지 않는다
     if (useWhisper()) {
       d.pipeline = "whisper";
       primeAudioContext();
@@ -1843,10 +1850,6 @@
     } else if (SpeechRecognitionAPI) {
       d.pipeline = "speech";
       startRecognitionInstance();
-      if (!IS_IOS) {
-        // 비-iOS Web Speech 폴백: 로컬 다시 듣기(IndexedDB)용 음성도 함께 보관
-        startWhisperPipeline();
-      }
     } else {
       d.pipeline = "record-only";
       primeAudioContext();
@@ -1866,7 +1869,6 @@
       stopWaveform();
     } else {
       stopRecognitionInstance();
-      if (!IS_IOS) stopCurrentSegment();
     }
     releaseWakeLock();
     updateDictationUI();
@@ -1883,7 +1885,6 @@
       startWhisperPipeline(); // 살아 있는 스트림은 재사용 (권한 재요청 없음)
     } else {
       startRecognitionInstance();
-      if (!IS_IOS) startWhisperPipeline();
     }
     requestWakeLock();
   }
@@ -1894,7 +1895,7 @@
     d.sessionId += 1; // 대기 중인 변환 결과 버림
     d.status = "idle";
     stopRecognitionInstance();
-    if (pipeline === "whisper" || pipeline === "record-only" || !IS_IOS) {
+    if (pipeline === "whisper" || pipeline === "record-only") {
       stopCurrentSegment().then(releaseMediaStream);
       closeAudioContext();
       d.segments = [];
@@ -1978,11 +1979,6 @@
 
     if (pipeline === "whisper" || pipeline === "record-only") {
       finishWhisperAndSave(duration, pipeline === "whisper");
-      return;
-    }
-
-    if (!IS_IOS && (state.dictation.mediaRecorder || state.dictation.segments.length > 0)) {
-      finishWhisperAndSave(duration, false);
       return;
     }
 
@@ -2121,6 +2117,24 @@
     });
 
     // View switches
+    function navigateHomeFromHeader() {
+      if (state.view === "detail") {
+        closeNoteModal(false);
+        return;
+      }
+      if (state.view !== "home") {
+        switchView("home");
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+
+    if (el.brandHomeBtn) {
+      el.brandHomeBtn.addEventListener("click", navigateHomeFromHeader);
+    }
+    if (el.headerBackHomeBtn) {
+      el.headerBackHomeBtn.addEventListener("click", navigateHomeFromHeader);
+    }
     el.navHomeBtn.addEventListener("click", () => switchView("home"));
     el.navSettingsBtn.addEventListener("click", () => switchView("settings"));
     el.desktopSettingsBtn.addEventListener("click", () => switchView("settings"));

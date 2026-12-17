@@ -66,13 +66,13 @@
       <!-- Top App Header -->
       <header class="app-header">
         <div class="header-inner">
-          <div class="brand">
+          <button id="brand-home-btn" type="button" class="brand brand-home-btn" aria-label="받아첩 홈으로 이동">
             <img src="./icons/icon-192.png" alt="받아첩 앱 아이콘" class="brand-icon" />
             <div class="brand-text">
               <h1 class="brand-title">받아첩</h1>
               <p id="header-subtitle" class="brand-sub">실시간 음성 받아쓰기</p>
             </div>
-          </div>
+          </button>
 
           <!-- Desktop Center Searchbar -->
           <div class="header-search-desktop">
@@ -101,6 +101,11 @@
 
             <button id="toggle-search-btn" type="button" class="btn-icon mobile-only" aria-label="기록 검색 열기" aria-expanded="false">
               <span class="material-symbols-outlined icon-lg" aria-hidden="true">search</span>
+            </button>
+
+            <button id="header-back-home-btn" type="button" class="btn-header-back" hidden aria-label="작업실(홈)로 돌아가기">
+              <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_back</span>
+              <span>작업실</span>
             </button>
 
             <button id="desktop-settings-btn" type="button" class="btn-secondary desktop-only-inline" aria-label="카테고리 및 앱 설정">

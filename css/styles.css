@@ -324,6 +324,16 @@ a:focus-visible {
   align-items: center;
   gap: var(--gutter-sm);
   min-width: 0;
+  text-align: left;
+}
+
+.brand-home-btn {
+  border-radius: var(--radius-md);
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.brand-home-btn:hover {
+  opacity: 0.85;
 }
 
 .brand-icon {
@@ -376,6 +386,36 @@ a:focus-visible {
   color: var(--on-surface-variant);
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.btn-header-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--radius-full);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color var(--duration-fast) var(--ease-out),
+              border-color var(--duration-fast) var(--ease-out);
+}
+
+.btn-header-back:hover {
+  background: var(--surface-container);
+  border-color: var(--primary);
+}
+
+@media (max-width: 1023px) {
+  .app-header.is-subview #sync-badge,
+  .app-header.is-subview #toggle-search-btn {
+    display: none;
+  }
 }
 
 .status-pill.is-offline {
@@ -1527,9 +1567,6 @@ a:focus-visible {
 }
 
 .detail-header-bar {
-  position: sticky;
-  top: 0;
-  z-index: 25;
   margin: 0 calc(var(--page-margin) * -1);
   padding: var(--gutter-md) var(--page-margin);
   background: var(--surface);
