@@ -12,9 +12,7 @@ const APP_SHELL = [
   "./terms.html",
   "./css/styles.css",
   "./js/app.js",
-  "./js/audio-store.js",
   "./js/cloud-sync.js",
-  "./stt.config.json",
   "./version.json",
   "./manifest.webmanifest",
   "./pwa.config.json",
@@ -52,8 +50,7 @@ self.addEventListener("fetch", (event) => {
 
   if (
     request.mode === "navigate" ||
-    url.pathname.endsWith("/version.json") ||
-    url.pathname.endsWith("/stt.config.json")
+    url.pathname.endsWith("/version.json")
   ) {
     event.respondWith(networkFirst(request));
     return;

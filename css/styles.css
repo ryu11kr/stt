@@ -740,13 +740,6 @@ a:focus-visible {
   animation: wavePulse 700ms ease-in-out infinite alternate;
 }
 
-/* 실제 마이크 입력(AnalyserNode)으로 움직일 때는 CSS 애니메이션 끄기 */
-.waveform.is-live .wave-bar {
-  animation: none;
-  transform: scaleY(0.3);
-  transition: transform 80ms linear;
-}
-
 @keyframes wavePulse {
   from { transform: scaleY(0.45); opacity: 0.65; }
   to { transform: scaleY(1.15); opacity: 1; }
@@ -1636,81 +1629,6 @@ a:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: var(--gutter-md);
-}
-
-/* Local Audio Playback Bar */
-.audio-player-bar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gutter-sm);
-  padding: var(--gutter-md);
-  border-radius: var(--radius-md);
-  background: var(--surface-lowest);
-  border: 1px solid var(--outline-variant);
-}
-
-.audio-player-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gutter-sm);
-}
-
-.audio-progress-track {
-  width: 100%;
-  height: 6px;
-  border-radius: var(--radius-full);
-  background: var(--surface-container);
-  overflow: hidden;
-}
-
-.audio-progress-fill {
-  width: 0%;
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: var(--primary);
-  transition: width 150ms linear;
-}
-
-.btn-audio-play {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 12px;
-  border-radius: var(--radius-full);
-  background: var(--primary);
-  color: var(--on-primary);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.btn-audio-play:hover {
-  background: var(--primary-container);
-}
-
-.badge-audio-local {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: var(--radius-full);
-  background: var(--secondary-container);
-  color: var(--on-secondary-container);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.note-audio-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--primary);
-  font-size: 11px;
-  font-weight: 600;
 }
 
 /* Responsive Visibility */

@@ -6,7 +6,6 @@
     categories: "badacheop_categories",
     voiceCommands: "badacheop_voice_commands",
     prefs: "badacheop_prefs_v1",
-    whisperEndpoint: "badacheop_whisper_endpoint_v1",
   };
 
   const DEFAULT_CATEGORIES = ["아이디어", "개발·업무", "가사·창작", "학습 메모"];
@@ -167,29 +166,6 @@
       timerId: null,
       recognition: null,
       wakeLockSentinel: null,
-      mediaRecorder: null,
-      mediaStream: null,
-      audioChunks: [],
-      audioMimeType: "",
-      // 단일 파이프라인: "whisper" | "speech" | "speech+rec"
-      pipeline: "",
-      sessionId: 0,
-      segmentTimer: null,
-      segmentStopWaiters: [],
-      segmentPeak: 1,
-      segments: [],
-      transcribeQueue: Promise.resolve(),
-      pendingTranscribes: 0,
-      finalizing: false,
-      audioCtx: null,
-      analyser: null,
-      waveSource: null,
-      waveRaf: null,
-    },
-    playback: {
-      audioEl: null,
-      objectUrl: null,
-      noteId: null,
     },
     deferredInstallPrompt: null,
     swWaiting: null,
@@ -280,23 +256,11 @@
     editorDeleteConfirm: document.getElementById("editor-delete-confirm"),
     editorDeleteCancelBtn: document.getElementById("editor-delete-cancel-btn"),
     editorDeleteConfirmBtn: document.getElementById("editor-delete-confirm-btn"),
-    editorAudioBar: document.getElementById("editor-audio-bar"),
-    editorAudioPlayBtn: document.getElementById("editor-audio-play-btn"),
-    editorAudioPlayIcon: document.getElementById("editor-audio-play-icon"),
-    editorAudioPlayLabel: document.getElementById("editor-audio-play-label"),
-    editorAudioTime: document.getElementById("editor-audio-time"),
-    editorAudioProgress: document.getElementById("editor-audio-progress"),
 
     // Dedicated Detail View
     detailBackHomeBtn: document.getElementById("detail-back-home-btn"),
     detailSelectedCat: document.getElementById("detail-selected-cat"),
     modalMeta: document.getElementById("modal-meta"),
-    modalAudioBar: document.getElementById("modal-audio-bar"),
-    modalAudioPlayBtn: document.getElementById("modal-audio-play-btn"),
-    modalAudioPlayIcon: document.getElementById("modal-audio-play-icon"),
-    modalAudioPlayLabel: document.getElementById("modal-audio-play-label"),
-    modalAudioTime: document.getElementById("modal-audio-time"),
-    modalAudioProgress: document.getElementById("modal-audio-progress"),
     modalCatGroup: document.getElementById("modal-cat-group"),
     modalTitleInput: document.getElementById("modal-title-input"),
     modalBodyInput: document.getElementById("modal-body-input"),
@@ -314,10 +278,6 @@
     saveNoteEditBtn: document.getElementById("save-note-edit-btn"),
 
     // Settings
-    whisperConnBadge: document.getElementById("whisper-conn-badge"),
-    whisperEndpointForm: document.getElementById("whisper-endpoint-form"),
-    whisperEndpointInput: document.getElementById("whisper-endpoint-input"),
-    whisperStatusNote: document.getElementById("whisper-status-note"),
     backupStats: document.getElementById("backup-stats"),
     exportBackupBtn: document.getElementById("export-backup-btn"),
     importBackupInput: document.getElementById("import-backup-input"),
@@ -651,13 +611,6 @@
 
       card.appendChild(head);
       card.appendChild(body);
-      if (note.hasAudio) {
-        const audioChip = document.createElement("span");
-        audioChip.className = "note-audio-chip";
-        audioChip.innerHTML =
-          '<span class="material-symbols-outlined icon-xs" aria-hidden="true">graphic_eq</span><span>음성 포함</span>';
-        card.appendChild(audioChip);
-      }
 
       card.addEventListener("click", () => {
         state.selectedNoteId = note.id;
@@ -712,14 +665,6 @@
     el.editorBody.value = note.body;
     el.editorCharCount.textContent = `${note.body.length}자`;
     setDesktopEditorDirty(false);
-    refreshAudioBarForNote(
-      note.id,
-      el.editorAudioBar,
-      el.editorAudioPlayIcon,
-      el.editorAudioPlayLabel,
-      el.editorAudioTime,
-      el.editorAudioProgress
-    );
 
     renderEditorCatChips(el.editorCatGroup, note.category, (newCat) => {
       note.category = newCat;
@@ -750,14 +695,6 @@
     el.modalCharCount.textContent = `${note.body.length}자`;
     el.modalDeleteConfirm.hidden = true;
     el.modalToast.hidden = true;
-    refreshAudioBarForNote(
-      note.id,
-      el.modalAudioBar,
-      el.modalAudioPlayIcon,
-      el.modalAudioPlayLabel,
-      el.modalAudioTime,
-      el.modalAudioProgress
-    );
 
     const selectModalCat = (cat) => {
       state.modalCategoryDraft = cat;
@@ -780,7 +717,6 @@
   }
 
   function closeNoteModal(fromPopstate) {
-    stopAudioPlayback();
     state.modalNoteId = null;
     if (
       !fromPopstate &&
@@ -794,214 +730,9 @@
     switchView("home");
   }
 
-  /* ---------- Local Audio Recording & Playback (IndexedDB only) ---------- */
-  function stopAudioPlayback() {
-    if (state.playback.audioEl) {
-      try {
-        state.playback.audioEl.pause();
-      } catch (_) {}
-      state.playback.audioEl = null;
-    }
-    if (state.playback.objectUrl) {
-      URL.revokeObjectURL(state.playback.objectUrl);
-      state.playback.objectUrl = null;
-    }
-    state.playback.noteId = null;
-    [
-      [el.editorAudioPlayIcon, el.editorAudioPlayLabel, el.editorAudioProgress],
-      [el.modalAudioPlayIcon, el.modalAudioPlayLabel, el.modalAudioProgress],
-    ].forEach(([iconEl, labelEl, progressEl]) => {
-      if (iconEl) iconEl.textContent = "play_arrow";
-      if (labelEl) labelEl.textContent = "음성 듣기";
-      if (progressEl) progressEl.style.width = "0%";
-    });
-  }
-
-  async function refreshAudioBarForNote(noteId, barEl, iconEl, labelEl, timeEl, progressEl) {
-    if (!barEl) return;
-    stopAudioPlayback();
-    barEl.hidden = true;
-    if (!window.BadacheopAudioStore || !noteId) return;
-    try {
-      const rec = await window.BadacheopAudioStore.getAudio(noteId);
-      if (!rec || !rec.blob) return;
-      if (iconEl) iconEl.textContent = "play_arrow";
-      if (labelEl) labelEl.textContent = "음성 듣기";
-      if (timeEl) timeEl.textContent = `00:00 / ${formatDuration(rec.durationSec || 0)}`;
-      if (progressEl) progressEl.style.width = "0%";
-      barEl.hidden = false;
-    } catch (_) {}
-  }
-
-  async function toggleAudioPlayback(noteId, iconEl, labelEl, timeEl, progressEl) {
-    if (!window.BadacheopAudioStore || !noteId) return;
-
-    if (state.playback.audioEl && state.playback.noteId === noteId) {
-      if (state.playback.audioEl.paused) {
-        state.playback.audioEl.play().catch(() => {});
-        if (iconEl) iconEl.textContent = "pause";
-        if (labelEl) labelEl.textContent = "일시정지";
-      } else {
-        state.playback.audioEl.pause();
-        if (iconEl) iconEl.textContent = "play_arrow";
-        if (labelEl) labelEl.textContent = "이어 듣기";
-      }
-      return;
-    }
-
-    stopAudioPlayback();
-    try {
-      const rec = await window.BadacheopAudioStore.getAudio(noteId);
-      if (!rec || !rec.blob) return;
-      const url = URL.createObjectURL(rec.blob);
-      const audio = new Audio(url);
-      state.playback.audioEl = audio;
-      state.playback.objectUrl = url;
-      state.playback.noteId = noteId;
-
-      audio.addEventListener("timeupdate", () => {
-        const totSec =
-          Number.isFinite(audio.duration) && audio.duration > 0
-            ? audio.duration
-            : rec.durationSec || 0;
-        const curSec = audio.currentTime || 0;
-        if (timeEl) {
-          timeEl.textContent = `${formatDuration(curSec)} / ${formatDuration(totSec)}`;
-        }
-        if (progressEl && totSec > 0) {
-          const pct = Math.max(0, Math.min(100, (curSec / totSec) * 100));
-          progressEl.style.width = `${pct.toFixed(1)}%`;
-        }
-      });
-
-      audio.addEventListener("ended", () => {
-        if (iconEl) iconEl.textContent = "play_arrow";
-        if (labelEl) labelEl.textContent = "다시 듣기";
-        if (timeEl) timeEl.textContent = `00:00 / ${formatDuration(rec.durationSec || 0)}`;
-        if (progressEl) progressEl.style.width = "0%";
-      });
-
-      await audio.play();
-      if (iconEl) iconEl.textContent = "pause";
-      if (labelEl) labelEl.textContent = "일시정지";
-    } catch (_) {
-      stopAudioPlayback();
-    }
-  }
-
-  function releaseMediaStream() {
-    if (state.dictation.mediaStream) {
-      state.dictation.mediaStream.getTracks().forEach((t) => {
-        try {
-          t.stop();
-        } catch (_) {}
-      });
-      state.dictation.mediaStream = null;
-    }
-  }
-
-  /* ---------- Whisper 단일 파이프라인 (getUserMedia 1회 → 녹음·파형·전송 공용) ---------- */
   const IS_IOS =
     /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-
-  const sttConfig = {
-    whisperEndpoint: "",
-    fileEndpoint: "",
-    serverProxyReady: false,
-    whisperModel: "whisper-1",
-    language: "ko",
-    segmentMs: 3000,
-    silenceRms: 0,
-  };
-
-  function resolveEffectiveWhisperEndpoint() {
-    if (
-      typeof window.BADACHEOP_WHISPER_ENDPOINT === "string" &&
-      window.BADACHEOP_WHISPER_ENDPOINT.trim()
-    ) {
-      return window.BADACHEOP_WHISPER_ENDPOINT.trim();
-    }
-    try {
-      const saved = (localStorage.getItem(STORAGE_KEYS.whisperEndpoint) || "").trim();
-      if (saved) return saved;
-    } catch (_) {}
-    if (sttConfig.fileEndpoint) return sttConfig.fileEndpoint;
-    if (sttConfig.serverProxyReady) return "./api/transcribe";
-    return "";
-  }
-
-  function renderWhisperSettingsUI() {
-    if (!el.whisperConnBadge) return;
-    let saved = "";
-    try {
-      saved = (localStorage.getItem(STORAGE_KEYS.whisperEndpoint) || "").trim();
-    } catch (_) {}
-    if (el.whisperEndpointInput && document.activeElement !== el.whisperEndpointInput) {
-      el.whisperEndpointInput.value = saved;
-    }
-    const active = useWhisper();
-    el.whisperConnBadge.classList.toggle("is-connected", active);
-    el.whisperConnBadge.textContent = active ? "Whisper 활성" : "브라우저 폴백";
-    if (el.whisperStatusNote) {
-      if (active) {
-        const label =
-          sttConfig.whisperEndpoint === "./api/transcribe"
-            ? "서버 프록시 (/api/transcribe)"
-            : sttConfig.whisperEndpoint;
-        el.whisperStatusNote.textContent = `연결됨: ${label} · 3초 단위 단일 마이크 파이프라인`;
-      } else {
-        el.whisperStatusNote.textContent =
-          "현재 Whisper URL이 비어 있어 브라우저 기본 음성 인식(단일 파이프라인)으로 동작합니다.";
-      }
-    }
-  }
-
-  async function loadSttConfig() {
-    // 로컬 저장값·전역 설정은 네트워크 응답 전에도 즉시 반영 (오프라인·즉시 시작 대응)
-    sttConfig.whisperEndpoint = resolveEffectiveWhisperEndpoint();
-    renderWhisperSettingsUI();
-
-    try {
-      const res = await fetch("./stt.config.json", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && typeof data === "object") {
-          if (typeof data.whisperEndpoint === "string") {
-            sttConfig.fileEndpoint = data.whisperEndpoint.trim();
-          }
-          if (data.whisperModel) sttConfig.whisperModel = String(data.whisperModel);
-          if (data.language) sttConfig.language = String(data.language);
-          if (data.segmentMs !== undefined) sttConfig.segmentMs = Number(data.segmentMs);
-          if (data.silenceRms !== undefined) sttConfig.silenceRms = Number(data.silenceRms);
-        }
-      }
-    } catch (_) {}
-
-    try {
-      const probe = await fetch("./api/transcribe", { cache: "no-store" });
-      const ct = (probe.headers.get("content-type") || "").toLowerCase();
-      if (probe.ok && ct.includes("application/json")) {
-        const info = await probe.json();
-        sttConfig.serverProxyReady = Boolean(info && info.configured);
-        if (info && info.model) sttConfig.whisperModel = String(info.model);
-      }
-    } catch (_) {}
-
-    sttConfig.whisperEndpoint = resolveEffectiveWhisperEndpoint();
-    sttConfig.segmentMs = Math.max(1500, Number(sttConfig.segmentMs) || 3000);
-    sttConfig.silenceRms = Math.max(0, Number(sttConfig.silenceRms) || 0);
-    renderWhisperSettingsUI();
-  }
-
-  function useWhisper() {
-    return (
-      Boolean(sttConfig.whisperEndpoint) &&
-      Boolean(navigator.mediaDevices) &&
-      typeof navigator.mediaDevices.getUserMedia === "function" &&
-      typeof MediaRecorder !== "undefined"
-    );
-  }
 
   function setSpeechNotice(message, variant) {
     if (!el.speechNotice) return;
@@ -1009,442 +740,6 @@
     el.speechNotice.textContent = message || "";
     el.speechNotice.classList.toggle("is-error", Boolean(message) && variant === "error");
     el.speechNotice.classList.toggle("is-warning", Boolean(message) && variant === "warning");
-  }
-
-  function pickRecorderMime() {
-    if (typeof MediaRecorder.isTypeSupported !== "function") return "";
-    const candidates = IS_IOS
-      ? ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"]
-      : ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
-    return candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
-  }
-
-  function isStreamLive(stream) {
-    return Boolean(
-      stream && stream.getAudioTracks().some((t) => t.readyState === "live")
-    );
-  }
-
-  /** 세션당 getUserMedia 1회. 살아 있는 스트림이 있으면 그대로 재사용 */
-  async function acquireMicStream() {
-    const d = state.dictation;
-    if (isStreamLive(d.mediaStream)) return d.mediaStream;
-    releaseMediaStream();
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    d.mediaStream = stream;
-    return stream;
-  }
-
-  /** 사용자 탭(제스처) 안에서 AudioContext 를 깨워 둔다 (iOS 필수) */
-  function primeAudioContext() {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    try {
-      if (!state.dictation.audioCtx || state.dictation.audioCtx.state === "closed") {
-        state.dictation.audioCtx = new Ctx();
-      }
-      if (state.dictation.audioCtx.state !== "running") {
-        state.dictation.audioCtx.resume().catch(() => {});
-      }
-    } catch (_) {
-      state.dictation.audioCtx = null;
-    }
-  }
-
-  function attachWaveform(stream) {
-    stopWaveform();
-    const d = state.dictation;
-    const ctx = d.audioCtx;
-    if (!ctx || !stream) return;
-    try {
-      if (ctx.state !== "running") ctx.resume().catch(() => {});
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.6;
-      source.connect(analyser);
-      d.waveSource = source;
-      d.analyser = analyser;
-
-      const bars = el.liveWaveform.querySelectorAll(".wave-bar");
-      const weights = [0.6, 0.85, 1, 0.8, 0.65];
-      const data = new Uint8Array(analyser.fftSize);
-      el.liveWaveform.classList.add("is-live");
-
-      const tick = () => {
-        if (!d.analyser) return;
-        d.analyser.getByteTimeDomainData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i += 1) {
-          const v = (data[i] - 128) / 128;
-          sum += v * v;
-        }
-        const rms = Math.sqrt(sum / data.length);
-        if (rms > d.segmentPeak) d.segmentPeak = rms;
-        const level = Math.min(1, rms * 6);
-        bars.forEach((bar, i) => {
-          const scale = 0.3 + level * 1.2 * weights[i % weights.length];
-          bar.style.transform = `scaleY(${scale.toFixed(3)})`;
-        });
-        d.waveRaf = requestAnimationFrame(tick);
-      };
-      tick();
-    } catch (_) {
-      stopWaveform();
-    }
-  }
-
-  function stopWaveform() {
-    const d = state.dictation;
-    if (d.waveRaf) {
-      cancelAnimationFrame(d.waveRaf);
-      d.waveRaf = null;
-    }
-    if (d.waveSource) {
-      try {
-        d.waveSource.disconnect();
-      } catch (_) {}
-      d.waveSource = null;
-    }
-    d.analyser = null;
-    if (el.liveWaveform) {
-      el.liveWaveform.classList.remove("is-live");
-      el.liveWaveform.querySelectorAll(".wave-bar").forEach((bar) => {
-        bar.style.transform = "";
-      });
-    }
-  }
-
-  function closeAudioContext() {
-    stopWaveform();
-    const ctx = state.dictation.audioCtx;
-    state.dictation.audioCtx = null;
-    if (ctx && ctx.state !== "closed") ctx.close().catch(() => {});
-  }
-
-  /**
-   * 세그먼트 녹음: 같은 MediaStream 으로 start() → segmentMs 후 stop()
-   * → onstop 에서 완전한 파일(헤더 포함) 1개를 Whisper 로 전송 → 즉시 다음 start().
-   * (iOS audio/mp4 는 timeslice 연속 청크 시 2번째 조각부터 헤더가 없어 디코딩 실패)
-   */
-  function startSegment() {
-    const d = state.dictation;
-    const stream = d.mediaStream;
-    if (!isStreamLive(stream) || d.status !== "recording" || d.mediaRecorder) return;
-
-    let recorder;
-    try {
-      recorder = d.audioMimeType
-        ? new MediaRecorder(stream, { mimeType: d.audioMimeType })
-        : new MediaRecorder(stream);
-    } catch (_) {
-      try {
-        recorder = new MediaRecorder(stream);
-      } catch (err) {
-        setSpeechNotice("이 브라우저에서는 녹음을 시작할 수 없습니다.");
-        return;
-      }
-    }
-
-    const session = d.sessionId;
-    const segmentPipeline = d.pipeline;
-    const chunks = [];
-    d.segmentPeak = d.analyser ? 0 : 1;
-
-    recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) chunks.push(e.data);
-    };
-    recorder.onstop = () => {
-      const peak = d.segmentPeak;
-      if (d.mediaRecorder === recorder) d.mediaRecorder = null;
-      if (d.segmentTimer) {
-        clearTimeout(d.segmentTimer);
-        d.segmentTimer = null;
-      }
-      if (chunks.length > 0 && session === d.sessionId) {
-        const type = recorder.mimeType || d.audioMimeType || (IS_IOS ? "audio/mp4" : "audio/webm");
-        const blob = new Blob(chunks, { type });
-        d.segments.push(blob);
-        const minRms = Number(sttConfig.silenceRms) || 0;
-        const canTrustRms =
-          minRms > 0 && d.audioCtx && d.audioCtx.state === "running" && peak > 0;
-        if (segmentPipeline === "whisper" && !d.skipFinalTranscribe && (!canTrustRms || peak >= minRms)) {
-          enqueueTranscription(blob, session);
-        }
-      }
-      const waiters = d.segmentStopWaiters.splice(0);
-      waiters.forEach((fn) => fn());
-      if (session === d.sessionId && d.status === "recording") {
-        startSegment();
-      }
-    };
-    recorder.onerror = () => {
-      try {
-        if (recorder.state !== "inactive") recorder.stop();
-      } catch (_) {}
-    };
-
-    d.mediaRecorder = recorder;
-    try {
-      recorder.start(); // timeslice 없이 → stop() 시 완전한 파일 1개
-    } catch (_) {
-      d.mediaRecorder = null;
-      return;
-    }
-    d.segmentTimer = setTimeout(() => {
-      if (recorder.state !== "inactive") {
-        try {
-          recorder.stop();
-        } catch (_) {}
-      }
-    }, sttConfig.segmentMs);
-  }
-
-  /** 현재 세그먼트를 끊고 onstop(전송까지) 처리될 때까지 기다린다 */
-  function stopCurrentSegment() {
-    const d = state.dictation;
-    if (d.segmentTimer) {
-      clearTimeout(d.segmentTimer);
-      d.segmentTimer = null;
-    }
-    const rec = d.mediaRecorder;
-    if (!rec || rec.state === "inactive") {
-      d.mediaRecorder = null;
-      return Promise.resolve();
-    }
-    return new Promise((resolve) => {
-      d.segmentStopWaiters.push(resolve);
-      try {
-        rec.stop();
-      } catch (_) {
-        d.mediaRecorder = null;
-        resolve();
-      }
-    });
-  }
-
-  function extForMime(type) {
-    if (/mp4|m4a|aac/i.test(type)) return "mp4";
-    if (/ogg/i.test(type)) return "ogg";
-    if (/wav/i.test(type)) return "wav";
-    return "webm";
-  }
-
-  async function transcribeSegment(blob) {
-    const fd = new FormData();
-    fd.append("file", blob, `segment-${Date.now()}.${extForMime(blob.type)}`);
-    if (sttConfig.whisperModel) fd.append("model", sttConfig.whisperModel);
-    if (sttConfig.language) fd.append("language", sttConfig.language);
-    fd.append("response_format", "json");
-    let res;
-    try {
-      res = await fetch(sttConfig.whisperEndpoint, { method: "POST", body: fd });
-    } catch (netErr) {
-      const err = new Error(
-        `네트워크 오류 · ${(netErr && netErr.message) || "서버에 연결할 수 없습니다"}`
-      );
-      err.status = 0;
-      throw err;
-    }
-    const ct = (res.headers.get("content-type") || "").toLowerCase();
-    const rawText = await res.text().catch(() => "");
-    if (!res.ok) {
-      let detail = "";
-      if (ct.includes("json") && rawText) {
-        try {
-          const parsed = JSON.parse(rawText);
-          detail =
-            (parsed && (parsed.detail || parsed.message || (parsed.error && parsed.error.message) || parsed.error)) ||
-            "";
-        } catch (_) {}
-      }
-      if (!detail && rawText) detail = rawText.replace(/\s+/g, " ").trim().slice(0, 120);
-      const err = new Error(
-        `HTTP ${res.status}${detail ? ` · ${detail}` : res.statusText ? ` · ${res.statusText}` : ""}`
-      );
-      err.status = res.status;
-      throw err;
-    }
-    if (ct.includes("json")) {
-      let data = null;
-      try {
-        data = rawText ? JSON.parse(rawText) : null;
-      } catch (_) {
-        const err = new Error(`HTTP ${res.status} · JSON 응답 파싱 실패`);
-        err.status = res.status;
-        throw err;
-      }
-      const text =
-        (data && (data.text || data.transcript || (data.result && data.result.text))) || "";
-      return { status: res.status, text: String(text).trim() };
-    }
-    return { status: res.status, text: rawText.trim() };
-  }
-
-  function enqueueTranscription(blob, session) {
-    const d = state.dictation;
-    d.pendingTranscribes += 1;
-    d.transcribeQueue = d.transcribeQueue
-      .then(() => transcribeSegment(blob))
-      .then((result) => {
-        if (session !== d.sessionId) return;
-        const text = result && result.text ? result.text : "";
-        if (!text) {
-          if (!d.finalizing) {
-            setSpeechNotice(
-              `음성 변환 응답이 비어 있습니다 (HTTP ${(result && result.status) || 200} · 인식된 텍스트 없음). 마이크 입력이나 Whisper 서버 상태를 확인해 주세요.`,
-              "warning"
-            );
-          }
-          return;
-        }
-        if (!d.finalizing) setSpeechNotice("");
-        appendFinalTranscript(text);
-      })
-      .catch((err) => {
-        if (session !== d.sessionId) return;
-        setSpeechNotice(
-          `음성 변환 실패 (${(err && err.message) || "네트워크 오류"}). 녹음은 계속 저장됩니다.`,
-          "error"
-        );
-      })
-      .finally(() => {
-        d.pendingTranscribes = Math.max(0, d.pendingTranscribes - 1);
-      });
-  }
-
-  async function startWhisperPipeline() {
-    const d = state.dictation;
-    const session = d.sessionId;
-    try {
-      const stream = await acquireMicStream();
-      if (session !== d.sessionId || d.status === "idle") {
-        releaseMediaStream();
-        return;
-      }
-      d.audioMimeType = pickRecorderMime();
-      attachWaveform(stream);
-      if (d.status === "recording") startSegment();
-    } catch (err) {
-      if (session !== d.sessionId) return;
-      if (d.pipeline === "speech") return;
-      const denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
-      setSpeechNotice(
-        denied
-          ? "마이크 권한이 거부되었습니다. 설정 > 브라우저 > 마이크에서 허용해 주세요."
-          : "마이크를 시작하지 못했습니다. 다른 앱이 마이크를 쓰고 있는지 확인해 주세요.",
-        "error"
-      );
-      if (d.status === "recording") pauseDictation();
-    }
-  }
-
-  function decodeAudio(ctx, arrayBuffer) {
-    return new Promise((resolve, reject) => {
-      const p = ctx.decodeAudioData(arrayBuffer, resolve, reject);
-      if (p && typeof p.then === "function") p.then(resolve, reject);
-    });
-  }
-
-  function encodeWav(samples, sampleRate) {
-    const buffer = new ArrayBuffer(44 + samples.length * 2);
-    const view = new DataView(buffer);
-    const writeStr = (off, s) => {
-      for (let i = 0; i < s.length; i += 1) view.setUint8(off + i, s.charCodeAt(i));
-    };
-    writeStr(0, "RIFF");
-    view.setUint32(4, 36 + samples.length * 2, true);
-    writeStr(8, "WAVE");
-    writeStr(12, "fmt ");
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeStr(36, "data");
-    view.setUint32(40, samples.length * 2, true);
-    let off = 44;
-    for (let i = 0; i < samples.length; i += 1, off += 2) {
-      const s = Math.max(-1, Math.min(1, samples[i]));
-      view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-    }
-    return new Blob([buffer], { type: "audio/wav" });
-  }
-
-  /** 세그먼트(각각 완전한 파일)를 하나의 재생 가능한 음성(16kHz 모노 WAV)으로 합친다 */
-  async function mergeSegmentsToBlob(segments) {
-    if (!segments || segments.length === 0) return null;
-    if (segments.length === 1) return segments[0];
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return segments[0];
-    const targetRate = 16000;
-    let ctx;
-    try {
-      ctx = new Ctx();
-      const parts = [];
-      let total = 0;
-      for (let i = 0; i < segments.length; i += 1) {
-        try {
-          const buf = await decodeAudio(ctx, await segments[i].arrayBuffer());
-          const len = buf.length;
-          const mono = new Float32Array(len);
-          for (let ch = 0; ch < buf.numberOfChannels; ch += 1) {
-            const data = buf.getChannelData(ch);
-            for (let j = 0; j < len; j += 1) mono[j] += data[j] / buf.numberOfChannels;
-          }
-          const ratio = buf.sampleRate / targetRate;
-          const outLen = Math.floor(len / ratio);
-          const out = new Float32Array(outLen);
-          for (let j = 0; j < outLen; j += 1) {
-            const pos = j * ratio;
-            const idx = Math.floor(pos);
-            const frac = pos - idx;
-            const a = mono[idx] || 0;
-            const b = mono[idx + 1] !== undefined ? mono[idx + 1] : a;
-            out[j] = a + (b - a) * frac;
-          }
-          parts.push(out);
-          total += outLen;
-        } catch (_) {}
-      }
-      if (total === 0) return segments[0];
-      const merged = new Float32Array(total);
-      let offset = 0;
-      parts.forEach((p) => {
-        merged.set(p, offset);
-        offset += p.length;
-      });
-      return encodeWav(merged, targetRate);
-    } catch (_) {
-      return segments[0];
-    } finally {
-      if (ctx && ctx.state !== "closed") ctx.close().catch(() => {});
-    }
-  }
-
-  async function finishWhisperAndSave(durationSec, transcribeEnabled) {
-    const d = state.dictation;
-    d.finalizing = true;
-    if (transcribeEnabled) {
-      setSpeechNotice("남은 음성을 텍스트로 바꾸는 중입니다…");
-    }
-    await stopCurrentSegment();
-    releaseMediaStream();
-    closeAudioContext();
-    if (transcribeEnabled) {
-      await Promise.race([
-        d.transcribeQueue,
-        new Promise((resolve) => setTimeout(resolve, 20000)),
-      ]);
-    }
-    const segments = d.segments.splice(0);
-    d.finalizing = false;
-    setSpeechNotice("");
-    if (state.prefs.autoSave || el.transcriptInput.value.trim().length > 0 || segments.length > 0) {
-      await saveCurrentPadNote(durationSec, mergeSegmentsToBlob(segments));
-    }
   }
 
   /* ---------- Export & Clipboard ---------- */
@@ -1723,7 +1018,7 @@
   }
 
   /** 확정된 문장 한 조각을 메모장에 반영 (음성 명령 포함) */
-  function commitFinalPiece(piece, fromQueue) {
+  function commitFinalPiece(piece) {
     const cmd = matchVoiceCommand(piece);
     if (cmd) {
       if (cmd.prefix) {
@@ -1734,12 +1029,7 @@
         state.dictation.committedText += sep + cmd.prefix;
         el.transcriptInput.value = state.dictation.committedText;
       }
-      // Whisper 큐 내부에서 stop/cancel 호출 시 자기 자신의 Promise 대기를 피하기 위해 다음 틱에 실행
-      if (fromQueue && (cmd.action === "stop" || cmd.action === "cancel")) {
-        setTimeout(() => executeVoiceAction(cmd.action), 0);
-      } else {
-        executeVoiceAction(cmd.action);
-      }
+      executeVoiceAction(cmd.action);
       return true;
     }
     const trimmed = piece.trim();
@@ -1751,17 +1041,6 @@
       state.dictation.committedText += sep + trimmed;
     }
     return false;
-  }
-
-  /** Whisper 세그먼트 결과 반영 (녹음 중 직접 고친 내용 유지, 명령어 즉시 실행) */
-  function appendFinalTranscript(text) {
-    state.dictation.committedText = el.transcriptInput.value;
-    const ranCommand = commitFinalPiece(text, true);
-    if (!ranCommand) {
-      el.transcriptInput.value = state.dictation.committedText;
-    }
-    el.transcriptInput.scrollTop = el.transcriptInput.scrollHeight;
-    updateManualSaveVisibility();
   }
 
   function stopRecognitionInstance() {
@@ -1824,16 +1103,6 @@
 
   function startDictation() {
     const d = state.dictation;
-    if (d.finalizing) {
-      showToast(el.saveToast, el.saveToastText, "이전 녹음을 마무리하는 중입니다. 잠시 후 다시 눌러 주세요.");
-      return;
-    }
-    stopAudioPlayback();
-    d.sessionId += 1;
-    d.segments = [];
-    d.transcribeQueue = Promise.resolve();
-    d.pendingTranscribes = 0;
-    d.skipFinalTranscribe = false;
     d.committedText = el.transcriptInput.value;
     d.interimText = "";
     d.elapsedSec = 0;
@@ -1841,21 +1110,7 @@
     setSpeechNotice("");
     updateDictationUI();
     startTimer();
-
-    // 단일 파이프라인: SpeechRecognition 과 getUserMedia 를 절대 동시 실행하지 않는다
-    if (useWhisper()) {
-      d.pipeline = "whisper";
-      primeAudioContext();
-      startWhisperPipeline();
-    } else if (SpeechRecognitionAPI) {
-      d.pipeline = "speech";
-      startRecognitionInstance();
-    } else {
-      d.pipeline = "record-only";
-      primeAudioContext();
-      startWhisperPipeline();
-      setSpeechNotice("현재 브라우저는 음성 변환을 지원하지 않아 음성 녹음만 진행합니다.");
-    }
+    startRecognitionInstance();
     requestWakeLock();
   }
 
@@ -1864,12 +1119,7 @@
     d.status = "paused";
     d.committedText = el.transcriptInput.value;
     d.interimText = "";
-    if (d.pipeline === "whisper" || d.pipeline === "record-only") {
-      stopCurrentSegment(); // 진행 중 조각은 마무리하고 다음 start() 는 하지 않음
-      stopWaveform();
-    } else {
-      stopRecognitionInstance();
-    }
+    stopRecognitionInstance();
     releaseWakeLock();
     updateDictationUI();
   }
@@ -1880,29 +1130,14 @@
     d.committedText = el.transcriptInput.value;
     setSpeechNotice("");
     updateDictationUI();
-    if (d.pipeline === "whisper" || d.pipeline === "record-only") {
-      primeAudioContext();
-      startWhisperPipeline(); // 살아 있는 스트림은 재사용 (권한 재요청 없음)
-    } else {
-      startRecognitionInstance();
-    }
+    startRecognitionInstance();
     requestWakeLock();
   }
 
   function cancelDictation() {
     const d = state.dictation;
-    const pipeline = d.pipeline;
-    d.sessionId += 1; // 대기 중인 변환 결과 버림
     d.status = "idle";
     stopRecognitionInstance();
-    if (pipeline === "whisper" || pipeline === "record-only") {
-      stopCurrentSegment().then(releaseMediaStream);
-      closeAudioContext();
-      d.segments = [];
-    } else {
-      releaseMediaStream();
-    }
-    d.pipeline = "";
     stopTimer();
     releaseWakeLock();
     d.committedText = "";
@@ -1913,36 +1148,20 @@
     updateDictationUI();
   }
 
-  async function saveCurrentPadNote(durationSec, audioBlobPromise) {
+  function saveCurrentPadNote(durationSec) {
     const body = el.transcriptInput.value.trim();
-    const audioBlob = audioBlobPromise ? await audioBlobPromise : null;
-    if (!body && !audioBlob) {
+    if (!body) {
       showToast(el.saveToast, el.saveToastText, "저장할 텍스트가 없습니다.");
       return;
     }
 
-    const noteId = "note-" + Date.now();
-    let hasAudio = false;
-    if (audioBlob && window.BadacheopAudioStore) {
-      try {
-        await window.BadacheopAudioStore.saveAudio(
-          noteId,
-          audioBlob,
-          audioBlob.type,
-          durationSec || 0
-        );
-        hasAudio = true;
-      } catch (_) {}
-    }
-
     const newNote = {
-      id: noteId,
-      title: deriveTitle(body || "음성 메모"),
-      body: body || "(음성 녹음만 저장됨)",
+      id: "note-" + Date.now(),
+      title: deriveTitle(body),
+      body,
       category: state.recordCategory,
       createdAt: Date.now(),
       durationSec: durationSec || 0,
-      hasAudio,
     };
 
     state.notes.unshift(newNote);
@@ -1958,18 +1177,14 @@
     showToast(
       el.saveToast,
       el.saveToastText,
-      hasAudio
-        ? "저장됨 · 텍스트와 기기 내 음성 녹음이 저장되었습니다."
-        : "저장됨 · 기기 보관함에 안전하게 기록되었습니다."
+      "저장됨 · 기기 보관함에 안전하게 기록되었습니다."
     );
   }
 
   function stopAndSaveDictation() {
     const d = state.dictation;
     const duration = d.elapsedSec;
-    const pipeline = d.pipeline;
     d.status = "idle";
-    d.pipeline = "";
     stopRecognitionInstance();
     stopTimer();
     releaseWakeLock();
@@ -1977,14 +1192,8 @@
     setSpeechNotice("");
     updateDictationUI();
 
-    if (pipeline === "whisper" || pipeline === "record-only") {
-      finishWhisperAndSave(duration, pipeline === "whisper");
-      return;
-    }
-
-    releaseMediaStream();
     if (state.prefs.autoSave || el.transcriptInput.value.trim().length > 0) {
-      saveCurrentPadNote(duration, null);
+      saveCurrentPadNote(duration);
     }
   }
 
@@ -2011,7 +1220,6 @@
 
     renderSettingsCategories();
     renderVoiceCmdGroups();
-    renderWhisperSettingsUI();
   }
 
   function renderSettingsCategories() {
@@ -2255,40 +1463,12 @@
     });
     el.editorDeleteConfirmBtn.addEventListener("click", () => {
       const deletedId = state.selectedNoteId;
-      stopAudioPlayback();
-      if (window.BadacheopAudioStore && deletedId) {
-        window.BadacheopAudioStore.deleteAudio(deletedId);
-      }
       state.notes = state.notes.filter((n) => n.id !== deletedId);
       state.selectedNoteId = state.notes[0] ? state.notes[0].id : null;
       saveJSON(STORAGE_KEYS.notes, state.notes);
       renderNotesList();
       renderDesktopEditor();
     });
-
-    if (el.editorAudioPlayBtn) {
-      el.editorAudioPlayBtn.addEventListener("click", () => {
-        toggleAudioPlayback(
-          state.selectedNoteId,
-          el.editorAudioPlayIcon,
-          el.editorAudioPlayLabel,
-          el.editorAudioTime,
-          el.editorAudioProgress
-        );
-      });
-    }
-
-    if (el.modalAudioPlayBtn) {
-      el.modalAudioPlayBtn.addEventListener("click", () => {
-        toggleAudioPlayback(
-          state.modalNoteId,
-          el.modalAudioPlayIcon,
-          el.modalAudioPlayLabel,
-          el.modalAudioTime,
-          el.modalAudioProgress
-        );
-      });
-    }
 
     // Dedicated detail view events + Android/Browser back (popstate)
     if (el.detailBackHomeBtn) {
@@ -2365,10 +1545,6 @@
     });
     el.modalDeleteConfirmBtn.addEventListener("click", () => {
       const deletedId = state.modalNoteId;
-      stopAudioPlayback();
-      if (window.BadacheopAudioStore && deletedId) {
-        window.BadacheopAudioStore.deleteAudio(deletedId);
-      }
       state.notes = state.notes.filter((n) => n.id !== deletedId);
       if (state.selectedNoteId === deletedId) {
         state.selectedNoteId = state.notes[0] ? state.notes[0].id : null;
@@ -2380,22 +1556,6 @@
     });
 
     // Settings events
-    if (el.whisperEndpointForm) {
-      el.whisperEndpointForm.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const raw = (el.whisperEndpointInput.value || "").trim();
-        try {
-          if (raw) {
-            localStorage.setItem(STORAGE_KEYS.whisperEndpoint, raw);
-          } else {
-            localStorage.removeItem(STORAGE_KEYS.whisperEndpoint);
-          }
-        } catch (_) {}
-        sttConfig.whisperEndpoint = resolveEffectiveWhisperEndpoint();
-        renderWhisperSettingsUI();
-      });
-    }
-
     el.addCatForm.addEventListener("submit", (e) => {
       e.preventDefault();
       addCategory(el.newCatInput.value);
@@ -2436,22 +1596,9 @@
 
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "visible") return;
-      const d = state.dictation;
-      if (d.status !== "recording") return;
-      // iOS 가 백그라운드에서 마이크를 끊었으면 일시정지 후 안내 (자동 권한 재요청 안 함)
-      if (
-        (d.pipeline === "whisper" || d.pipeline === "record-only") &&
-        d.mediaStream &&
-        !isStreamLive(d.mediaStream)
-      ) {
-        pauseDictation();
-        setSpeechNotice("다른 앱으로 전환되어 마이크가 멈췄습니다. '계속하기'를 눌러 이어서 녹음하세요.");
-        return;
+      if (state.dictation.status === "recording" && state.prefs.wakeLock) {
+        requestWakeLock();
       }
-      if (d.audioCtx && d.audioCtx.state !== "running") {
-        d.audioCtx.resume().catch(() => {});
-      }
-      requestWakeLock();
     });
 
     el.prefDarkmodeToggle.addEventListener("click", () => {
@@ -2541,13 +1688,7 @@
       });
     }
     if (el.localResetConfirmBtn) {
-      el.localResetConfirmBtn.addEventListener("click", async () => {
-        stopAudioPlayback();
-        if (window.BadacheopAudioStore && typeof window.BadacheopAudioStore.clearAllAudio === "function") {
-          try {
-            await window.BadacheopAudioStore.clearAllAudio();
-          } catch (_) {}
-        }
+      el.localResetConfirmBtn.addEventListener("click", () => {
         try {
           Object.keys(STORAGE_KEYS).forEach((k) => {
             localStorage.removeItem(STORAGE_KEYS[k]);
@@ -2564,7 +1705,6 @@
         state.modalNoteId = null;
         state.voiceCommands = Object.assign({}, DEFAULT_VOICE_COMMANDS);
         state.prefs = { autoSave: true, wakeLock: true, darkMode: false };
-        sttConfig.whisperEndpoint = resolveEffectiveWhisperEndpoint();
 
         el.transcriptInput.value = "";
         if (el.mobileSearchInput) el.mobileSearchInput.value = "";
@@ -2910,7 +2050,6 @@
     bindEvents();
     registerServiceWorker();
     initCloudSync();
-    loadSttConfig();
   }
 
   initApp();

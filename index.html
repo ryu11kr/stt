@@ -277,22 +277,6 @@
                 </div>
 
                 <div id="editor-fields" class="editor-fields">
-                  <div id="editor-audio-bar" class="audio-player-bar" hidden>
-                    <div class="audio-player-top">
-                      <button id="editor-audio-play-btn" type="button" class="btn-audio-play">
-                        <span id="editor-audio-play-icon" class="material-symbols-outlined icon-md" aria-hidden="true">play_arrow</span>
-                        <span id="editor-audio-play-label">음성 듣기</span>
-                      </button>
-                      <span id="editor-audio-time" class="mono-sm tabular-nums muted">00:00 / 00:00</span>
-                      <span class="badge-audio-local">
-                        <span class="material-symbols-outlined icon-xs" aria-hidden="true">smartphone</span>
-                        <span>기기 저장</span>
-                      </span>
-                    </div>
-                    <div class="audio-progress-track" aria-hidden="true">
-                      <div id="editor-audio-progress" class="audio-progress-fill"></div>
-                    </div>
-                  </div>
                   <div class="field-group">
                     <span class="label-sm muted">카테고리 변경</span>
                     <div id="editor-cat-group" class="chip-group" role="group" aria-label="선택된 기록 카테고리 변경"></div>
@@ -507,30 +491,6 @@
         </section>
 
         <!-- Dictation & Storage Preferences -->
-        <section aria-labelledby="whisper-settings-heading" class="card settings-card">
-          <div class="sync-card-head">
-            <div class="sync-title-wrap">
-              <span class="material-symbols-outlined icon-lg primary-text" aria-hidden="true">graphic_eq</span>
-              <h2 id="whisper-settings-heading" class="headline-md">음성 변환 서버 (Whisper)</h2>
-            </div>
-            <span id="whisper-conn-badge" class="badge-status">확인 중</span>
-          </div>
-          <p class="body-md muted">
-            자체 Whisper 서버(또는 Vercel <code>WHISPER_API_URL</code>)를 연결하면 아이폰에서도 마이크 권한 1회로 녹음과 실시간 변환이 단일 파이프라인으로 동작합니다.
-          </p>
-          <form id="whisper-endpoint-form" class="add-cat-form">
-            <input
-              id="whisper-endpoint-input"
-              type="url"
-              aria-label="Whisper 서버 엔드포인트 URL"
-              placeholder="https://.../v1/audio/transcriptions (비우면 서버 기본값)"
-              class="input-pill"
-            />
-            <button type="submit" class="btn-primary shrink-0">적용</button>
-          </form>
-          <p id="whisper-status-note" class="label-sm muted" aria-live="polite"></p>
-        </section>
-
         <section aria-labelledby="app-prefs-heading" class="card settings-card">
           <h2 id="app-prefs-heading" class="headline-md">받아쓰기 및 저장 설정</h2>
 
@@ -708,23 +668,6 @@
             </span>
           </div>
 
-          <section id="modal-audio-bar" class="audio-player-bar detail-audio-card" hidden aria-label="녹음 음성 재생">
-            <div class="audio-player-top">
-              <button id="modal-audio-play-btn" type="button" class="btn-audio-play">
-                <span id="modal-audio-play-icon" class="material-symbols-outlined icon-md" aria-hidden="true">play_arrow</span>
-                <span id="modal-audio-play-label">음성 듣기</span>
-              </button>
-              <span id="modal-audio-time" class="mono-sm tabular-nums muted">00:00 / 00:00</span>
-              <span class="badge-audio-local">
-                <span class="material-symbols-outlined icon-xs" aria-hidden="true">smartphone</span>
-                <span>기기 저장</span>
-              </span>
-            </div>
-            <div class="audio-progress-track" role="progressbar" aria-label="음성 재생 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-              <div id="modal-audio-progress" class="audio-progress-fill"></div>
-            </div>
-          </section>
-
           <section class="card detail-card" aria-labelledby="detail-cat-heading">
             <div class="field-label-row">
               <span id="detail-cat-heading" class="label-sm muted">카테고리 변경</span>
@@ -826,7 +769,6 @@
       </div>
     </div>
 
-    <script src="./js/audio-store.js"></script>
     <script src="./js/cloud-sync.js"></script>
     <script src="./js/app.js"></script>
   </body>
