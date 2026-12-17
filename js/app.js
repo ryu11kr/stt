@@ -103,7 +103,6 @@
   function loadPrefs() {
     const parsed = loadJSON(STORAGE_KEYS.prefs, null);
     return {
-      autoSave: parsed && typeof parsed.autoSave === "boolean" ? parsed.autoSave : true,
       wakeLock: parsed && typeof parsed.wakeLock === "boolean" ? parsed.wakeLock : true,
       darkMode: parsed && typeof parsed.darkMode === "boolean" ? parsed.darkMode : false,
     };
@@ -260,7 +259,6 @@
     newCatInput: document.getElementById("new-cat-input"),
     catChipList: document.getElementById("cat-chip-list"),
     resetCatsBtn: document.getElementById("reset-cats-btn"),
-    prefAutosaveToggle: document.getElementById("pref-autosave-toggle"),
     prefWakelockToggle: document.getElementById("pref-wakelock-toggle"),
     wakelockDesc: document.getElementById("wakelock-desc"),
     prefDarkmodeToggle: document.getElementById("pref-darkmode-toggle"),
@@ -1317,7 +1315,7 @@
 
     if (el.transcriptInput.value.trim().length > 0) {
       openSaveNoteModal(duration);
-    } else if (state.prefs.autoSave) {
+    } else {
       showToast(el.saveToast, el.saveToastText, "저장할 텍스트가 없습니다.");
     }
   }
@@ -1325,9 +1323,6 @@
   /* ---------- Settings Rendering & Handlers ---------- */
   function renderSettings() {
     el.backupStats.textContent = `저장된 메모 ${state.notes.length}건 · 카테고리 ${state.categories.length}개`;
-
-    el.prefAutosaveToggle.classList.toggle("is-on", state.prefs.autoSave);
-    el.prefAutosaveToggle.setAttribute("aria-checked", String(state.prefs.autoSave));
 
     el.prefWakelockToggle.classList.toggle("is-on", state.prefs.wakeLock);
     el.prefWakelockToggle.setAttribute("aria-checked", String(state.prefs.wakeLock));
@@ -1732,12 +1727,6 @@
       renderSettings();
     });
 
-    el.prefAutosaveToggle.addEventListener("click", () => {
-      state.prefs.autoSave = !state.prefs.autoSave;
-      saveJSON(STORAGE_KEYS.prefs, state.prefs);
-      renderSettings();
-    });
-
     el.prefWakelockToggle.addEventListener("click", () => {
       state.prefs.wakeLock = !state.prefs.wakeLock;
       saveJSON(STORAGE_KEYS.prefs, state.prefs);
@@ -1860,7 +1849,7 @@
         state.selectedNoteId = null;
         state.modalNoteId = null;
         state.voiceCommands = Object.assign({}, DEFAULT_VOICE_COMMANDS);
-        state.prefs = { autoSave: true, wakeLock: true, darkMode: false };
+        state.prefs = { wakeLock: true, darkMode: false };
 
         el.transcriptInput.value = "";
         if (el.mobileSearchInput) el.mobileSearchInput.value = "";
