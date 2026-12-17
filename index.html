@@ -273,12 +273,20 @@
 
                 <div id="editor-fields" class="editor-fields">
                   <div id="editor-audio-bar" class="audio-player-bar" hidden>
-                    <button id="editor-audio-play-btn" type="button" class="btn-audio-play">
-                      <span id="editor-audio-play-icon" class="material-symbols-outlined icon-md" aria-hidden="true">play_arrow</span>
-                      <span id="editor-audio-play-label">음성 듣기</span>
-                    </button>
-                    <span id="editor-audio-time" class="mono-sm tabular-nums muted">00:00</span>
-                    <span class="badge-audio-local">기기 저장</span>
+                    <div class="audio-player-top">
+                      <button id="editor-audio-play-btn" type="button" class="btn-audio-play">
+                        <span id="editor-audio-play-icon" class="material-symbols-outlined icon-md" aria-hidden="true">play_arrow</span>
+                        <span id="editor-audio-play-label">음성 듣기</span>
+                      </button>
+                      <span id="editor-audio-time" class="mono-sm tabular-nums muted">00:00 / 00:00</span>
+                      <span class="badge-audio-local">
+                        <span class="material-symbols-outlined icon-xs" aria-hidden="true">smartphone</span>
+                        <span>기기 저장</span>
+                      </span>
+                    </div>
+                    <div class="audio-progress-track" aria-hidden="true">
+                      <div id="editor-audio-progress" class="audio-progress-fill"></div>
+                    </div>
                   </div>
                   <div class="field-group">
                     <span class="label-sm muted">카테고리 변경</span>
@@ -641,8 +649,117 @@
         </footer>
       </main>
 
+      <!-- VIEW 3: Dedicated Note Detail / Edit Page -->
+      <main id="view-detail" class="main-detail" hidden>
+        <div class="detail-header-bar">
+          <div class="detail-header-left">
+            <button id="detail-back-home-btn" type="button" class="btn-back-home" aria-label="홈으로 돌아가기">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">arrow_back</span>
+              <span>홈</span>
+            </button>
+            <h2 class="title-lg truncate">기록 상세·수정</h2>
+          </div>
+          <button id="copy-transcript-btn" type="button" class="btn-secondary-sm shrink-0">
+            <span class="material-symbols-outlined icon-sm" aria-hidden="true">content_copy</span>
+            <span id="copy-modal-label">텍스트 복사</span>
+          </button>
+        </div>
+
+        <div class="detail-content">
+          <div class="detail-meta-row">
+            <span id="modal-meta" class="mono-sm tabular-nums muted"></span>
+            <span class="badge-saved">
+              <span class="material-symbols-outlined icon-xs" aria-hidden="true">check_circle</span>
+              <span>저장됨</span>
+            </span>
+          </div>
+
+          <section id="modal-audio-bar" class="audio-player-bar detail-audio-card" hidden aria-label="녹음 음성 재생">
+            <div class="audio-player-top">
+              <button id="modal-audio-play-btn" type="button" class="btn-audio-play">
+                <span id="modal-audio-play-icon" class="material-symbols-outlined icon-md" aria-hidden="true">play_arrow</span>
+                <span id="modal-audio-play-label">음성 듣기</span>
+              </button>
+              <span id="modal-audio-time" class="mono-sm tabular-nums muted">00:00 / 00:00</span>
+              <span class="badge-audio-local">
+                <span class="material-symbols-outlined icon-xs" aria-hidden="true">smartphone</span>
+                <span>기기 저장</span>
+              </span>
+            </div>
+            <div class="audio-progress-track" role="progressbar" aria-label="음성 재생 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="modal-audio-progress" class="audio-progress-fill"></div>
+            </div>
+          </section>
+
+          <section class="card detail-card" aria-labelledby="detail-cat-heading">
+            <div class="field-label-row">
+              <span id="detail-cat-heading" class="label-sm muted">카테고리 변경</span>
+              <span id="detail-selected-cat" class="label-sm primary-text"></span>
+            </div>
+            <div id="modal-cat-group" class="chip-group" role="group" aria-label="기록 카테고리 변경"></div>
+          </section>
+
+          <section class="card detail-card" aria-label="제목 및 본문 수정">
+            <div class="field-group">
+              <label for="modal-title-input" class="label-sm muted">제목</label>
+              <input id="modal-title-input" type="text" class="input-field input-title" />
+            </div>
+
+            <div class="field-group">
+              <div class="field-label-row">
+                <label for="modal-body-input" class="label-sm muted">녹음된 전체 텍스트</label>
+                <span id="modal-char-count" class="mono-sm tabular-nums muted">0자</span>
+              </div>
+              <textarea id="modal-body-input" rows="8" class="input-field input-body"></textarea>
+            </div>
+
+            <button id="save-note-edit-btn" type="button" class="btn-primary full-width">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">check</span>
+              <span>수정 저장</span>
+            </button>
+
+            <div class="grid-2-actions">
+              <button id="modal-export-txt-btn" type="button" class="btn-pill-sm">
+                <span class="material-symbols-outlined icon-sm" aria-hidden="true">description</span>
+                <span>TXT 내보내기</span>
+              </button>
+              <button id="modal-export-md-btn" type="button" class="btn-pill-sm">
+                <span class="material-symbols-outlined icon-sm" aria-hidden="true">markdown</span>
+                <span>마크다운(.md)</span>
+              </button>
+            </div>
+
+            <div id="modal-toast" class="toast-success" hidden role="status" aria-live="polite">
+              <span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>
+              <span id="modal-toast-text" class="label-sm"></span>
+            </div>
+          </section>
+
+          <section class="card detail-card" aria-label="기록 삭제">
+            <div class="detail-delete-idle">
+              <div class="min-w-0">
+                <p class="label-lg">기록 삭제</p>
+                <p class="body-md muted">이 메모를 기기 보관함에서 영구 삭제합니다.</p>
+              </div>
+              <button id="delete-note-btn" type="button" class="btn-danger-pill shrink-0">
+                <span class="material-symbols-outlined icon-md" aria-hidden="true">delete</span>
+                <span>삭제</span>
+              </button>
+            </div>
+
+            <div id="modal-delete-confirm" class="confirm-row" hidden>
+              <span class="label-md error-text">정말 삭제할까요?</span>
+              <div class="confirm-actions">
+                <button id="modal-delete-cancel-btn" type="button" class="btn-pill-sm">취소</button>
+                <button id="modal-delete-confirm-btn" type="button" class="btn-danger-solid-sm">삭제 확인</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
       <!-- Bottom Navigation Bar (Mobile / Tablet) -->
-      <nav aria-label="하단 주요 메뉴" class="bottom-nav mobile-only-grid">
+      <nav id="bottom-nav" aria-label="하단 주요 메뉴" class="bottom-nav mobile-only-grid">
         <button id="nav-home-btn" type="button" aria-current="page" class="bottom-nav-item is-active">
           <span class="material-symbols-outlined icon-lg icon-filled" aria-hidden="true">mic</span>
           <span class="label-md">받아쓰기</span>
@@ -652,87 +769,6 @@
           <span class="label-md">설정</span>
         </button>
       </nav>
-
-      <!-- Mobile Note Detail / Edit Modal -->
-      <div id="note-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
-        <div class="modal-sheet">
-          <div class="modal-head">
-            <div class="min-w-0">
-              <h3 id="modal-title" class="title-lg">기록 상세·수정</h3>
-              <p id="modal-meta" class="mono-sm tabular-nums muted"></p>
-            </div>
-            <button id="close-modal-btn" type="button" class="btn-icon-subtle" aria-label="상세 창 닫기">
-              <span class="material-symbols-outlined icon-lg" aria-hidden="true">close</span>
-            </button>
-          </div>
-
-          <div id="modal-audio-bar" class="audio-player-bar" hidden>
-            <button id="modal-audio-play-btn" type="button" class="btn-audio-play">
-              <span id="modal-audio-play-icon" class="material-symbols-outlined icon-md" aria-hidden="true">play_arrow</span>
-              <span id="modal-audio-play-label">음성 듣기</span>
-            </button>
-            <span id="modal-audio-time" class="mono-sm tabular-nums muted">00:00</span>
-            <span class="badge-audio-local">기기 저장</span>
-          </div>
-
-          <div class="field-group">
-            <span class="label-sm muted">카테고리</span>
-            <div id="modal-cat-group" class="chip-group" role="group" aria-label="기록 카테고리 변경"></div>
-          </div>
-
-          <div class="field-group">
-            <label for="modal-title-input" class="label-sm muted">제목</label>
-            <input id="modal-title-input" type="text" class="input-field input-title" />
-          </div>
-
-          <div class="field-group">
-            <div class="field-label-row">
-              <label for="modal-body-input" class="label-sm muted">전체 텍스트</label>
-              <span id="modal-char-count" class="mono-sm tabular-nums muted">0자</span>
-            </div>
-            <textarea id="modal-body-input" rows="6" class="input-field input-body"></textarea>
-          </div>
-
-          <div class="grid-2-actions">
-            <button id="modal-export-txt-btn" type="button" class="btn-pill-sm">
-              <span class="material-symbols-outlined icon-sm" aria-hidden="true">description</span>
-              <span>TXT 내보내기</span>
-            </button>
-            <button id="modal-export-md-btn" type="button" class="btn-pill-sm">
-              <span class="material-symbols-outlined icon-sm" aria-hidden="true">markdown</span>
-              <span>마크다운(.md)</span>
-            </button>
-          </div>
-
-          <div id="modal-toast" class="toast-success" hidden role="status" aria-live="polite">
-            <span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>
-            <span id="modal-toast-text" class="label-sm"></span>
-          </div>
-
-          <div id="modal-delete-confirm" class="confirm-row" hidden>
-            <span class="label-md error-text">정말 삭제할까요?</span>
-            <div class="confirm-actions">
-              <button id="modal-delete-cancel-btn" type="button" class="btn-pill-sm">취소</button>
-              <button id="modal-delete-confirm-btn" type="button" class="btn-danger-solid-sm">삭제 확인</button>
-            </div>
-          </div>
-
-          <div class="modal-actions">
-            <button id="delete-note-btn" type="button" class="btn-danger-pill shrink-0">
-              <span class="material-symbols-outlined icon-md" aria-hidden="true">delete</span>
-              <span>삭제</span>
-            </button>
-            <button id="copy-transcript-btn" type="button" class="btn-secondary shrink-0">
-              <span class="material-symbols-outlined icon-md" aria-hidden="true">content_copy</span>
-              <span id="copy-modal-label">복사</span>
-            </button>
-            <button id="save-note-edit-btn" type="button" class="btn-primary flex-1">
-              <span class="material-symbols-outlined icon-md" aria-hidden="true">check</span>
-              <span>수정 저장</span>
-            </button>
-          </div>
-        </div>
-      </div>
 
       <!-- Update Complete Confirmation Modal (Crisp Index Card) -->
       <div id="update-complete-modal" class="update-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="update-complete-title">

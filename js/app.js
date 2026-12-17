@@ -220,6 +220,8 @@
 
     viewHome: document.getElementById("view-home"),
     viewSettings: document.getElementById("view-settings"),
+    viewDetail: document.getElementById("view-detail"),
+    bottomNav: document.getElementById("bottom-nav"),
     navHomeBtn: document.getElementById("nav-home-btn"),
     navSettingsBtn: document.getElementById("nav-settings-btn"),
 
@@ -280,16 +282,18 @@
     editorAudioPlayIcon: document.getElementById("editor-audio-play-icon"),
     editorAudioPlayLabel: document.getElementById("editor-audio-play-label"),
     editorAudioTime: document.getElementById("editor-audio-time"),
+    editorAudioProgress: document.getElementById("editor-audio-progress"),
 
-    // Mobile modal
-    noteModal: document.getElementById("note-modal"),
-    closeModalBtn: document.getElementById("close-modal-btn"),
+    // Dedicated Detail View
+    detailBackHomeBtn: document.getElementById("detail-back-home-btn"),
+    detailSelectedCat: document.getElementById("detail-selected-cat"),
     modalMeta: document.getElementById("modal-meta"),
     modalAudioBar: document.getElementById("modal-audio-bar"),
     modalAudioPlayBtn: document.getElementById("modal-audio-play-btn"),
     modalAudioPlayIcon: document.getElementById("modal-audio-play-icon"),
     modalAudioPlayLabel: document.getElementById("modal-audio-play-label"),
     modalAudioTime: document.getElementById("modal-audio-time"),
+    modalAudioProgress: document.getElementById("modal-audio-progress"),
     modalCatGroup: document.getElementById("modal-cat-group"),
     modalTitleInput: document.getElementById("modal-title-input"),
     modalBodyInput: document.getElementById("modal-body-input"),
@@ -500,25 +504,31 @@
   function switchView(viewName) {
     state.view = viewName;
     const isHome = viewName === "home";
+    const isSettings = viewName === "settings";
+    const isDetail = viewName === "detail";
+
     el.viewHome.hidden = !isHome;
-    el.viewSettings.hidden = isHome;
+    el.viewSettings.hidden = !isSettings;
+    if (el.viewDetail) el.viewDetail.hidden = !isDetail;
+    if (el.bottomNav) el.bottomNav.hidden = isDetail;
 
     el.navHomeBtn.classList.toggle("is-active", isHome);
-    el.navSettingsBtn.classList.toggle("is-active", !isHome);
+    el.navSettingsBtn.classList.toggle("is-active", isSettings);
     el.navHomeBtn.setAttribute("aria-current", isHome ? "page" : "false");
-    el.navSettingsBtn.setAttribute("aria-current", !isHome ? "page" : "false");
+    el.navSettingsBtn.setAttribute("aria-current", isSettings ? "page" : "false");
 
     const homeIcon = el.navHomeBtn.querySelector(".material-symbols-outlined");
     const settingsIcon = el.navSettingsBtn.querySelector(".material-symbols-outlined");
     if (homeIcon) homeIcon.classList.toggle("icon-filled", isHome);
-    if (settingsIcon) settingsIcon.classList.toggle("icon-filled", !isHome);
+    if (settingsIcon) settingsIcon.classList.toggle("icon-filled", isSettings);
 
-    el.headerSubtitle.textContent = isHome
-      ? "실시간 음성 받아쓰기"
-      : "카테고리 및 앱 설정";
-
-    if (!isHome) {
+    if (isHome) {
+      el.headerSubtitle.textContent = "실시간 음성 받아쓰기";
+    } else if (isSettings) {
+      el.headerSubtitle.textContent = "카테고리 및 앱 설정";
       renderSettings();
+    } else {
+      el.headerSubtitle.textContent = "기록 상세·수정";
     }
     window.scrollTo({ top: 0, behavior: "auto" });
   }
@@ -694,7 +704,8 @@
       el.editorAudioBar,
       el.editorAudioPlayIcon,
       el.editorAudioPlayLabel,
-      el.editorAudioTime
+      el.editorAudioTime,
+      el.editorAudioProgress
     );
 
     renderEditorCatChips(el.editorCatGroup, note.category, (newCat) => {
@@ -707,12 +718,13 @@
     });
   }
 
-  /* ---------- Mobile Modal ---------- */
-  function openNoteModal(noteId) {
+  /* ---------- Dedicated Detail View & History (popstate) ---------- */
+  function openNoteModal(noteId, fromPopstate) {
     const note = state.notes.find((n) => n.id === noteId);
     if (!note) return;
     state.modalNoteId = note.id;
     state.modalCategoryDraft = note.category;
+    if (el.detailSelectedCat) el.detailSelectedCat.textContent = note.category;
     el.modalMeta.textContent = `${formatTimestamp(note.createdAt)} · ${formatDuration(note.durationSec)}`;
     el.modalTitleInput.value = note.title;
     el.modalBodyInput.value = note.body;
@@ -724,21 +736,41 @@
       el.modalAudioBar,
       el.modalAudioPlayIcon,
       el.modalAudioPlayLabel,
-      el.modalAudioTime
+      el.modalAudioTime,
+      el.modalAudioProgress
     );
 
     const selectModalCat = (cat) => {
       state.modalCategoryDraft = cat;
+      if (el.detailSelectedCat) el.detailSelectedCat.textContent = cat;
       renderEditorCatChips(el.modalCatGroup, state.modalCategoryDraft, selectModalCat);
     };
     renderEditorCatChips(el.modalCatGroup, state.modalCategoryDraft, selectModalCat);
-    el.noteModal.hidden = false;
+    switchView("detail");
+
+    if (!fromPopstate && window.history && typeof window.history.pushState === "function") {
+      const nextState = { view: "detail", noteId: note.id };
+      if (window.history.state && window.history.state.view === "detail") {
+        window.history.replaceState(nextState, "", "#detail");
+      } else {
+        window.history.pushState(nextState, "", "#detail");
+      }
+    }
   }
 
-  function closeNoteModal() {
+  function closeNoteModal(fromPopstate) {
     stopAudioPlayback();
-    el.noteModal.hidden = true;
     state.modalNoteId = null;
+    if (
+      !fromPopstate &&
+      window.history &&
+      window.history.state &&
+      window.history.state.view === "detail"
+    ) {
+      window.history.back();
+      return;
+    }
+    switchView("home");
   }
 
   /* ---------- Local Audio Recording & Playback (IndexedDB only) ---------- */
@@ -755,15 +787,16 @@
     }
     state.playback.noteId = null;
     [
-      [el.editorAudioPlayIcon, el.editorAudioPlayLabel],
-      [el.modalAudioPlayIcon, el.modalAudioPlayLabel],
-    ].forEach(([iconEl, labelEl]) => {
+      [el.editorAudioPlayIcon, el.editorAudioPlayLabel, el.editorAudioProgress],
+      [el.modalAudioPlayIcon, el.modalAudioPlayLabel, el.modalAudioProgress],
+    ].forEach(([iconEl, labelEl, progressEl]) => {
       if (iconEl) iconEl.textContent = "play_arrow";
       if (labelEl) labelEl.textContent = "음성 듣기";
+      if (progressEl) progressEl.style.width = "0%";
     });
   }
 
-  async function refreshAudioBarForNote(noteId, barEl, iconEl, labelEl, timeEl) {
+  async function refreshAudioBarForNote(noteId, barEl, iconEl, labelEl, timeEl, progressEl) {
     if (!barEl) return;
     stopAudioPlayback();
     barEl.hidden = true;
@@ -773,12 +806,13 @@
       if (!rec || !rec.blob) return;
       if (iconEl) iconEl.textContent = "play_arrow";
       if (labelEl) labelEl.textContent = "음성 듣기";
-      if (timeEl) timeEl.textContent = formatDuration(rec.durationSec || 0);
+      if (timeEl) timeEl.textContent = `00:00 / ${formatDuration(rec.durationSec || 0)}`;
+      if (progressEl) progressEl.style.width = "0%";
       barEl.hidden = false;
     } catch (_) {}
   }
 
-  async function toggleAudioPlayback(noteId, iconEl, labelEl, timeEl) {
+  async function toggleAudioPlayback(noteId, iconEl, labelEl, timeEl, progressEl) {
     if (!window.BadacheopAudioStore || !noteId) return;
 
     if (state.playback.audioEl && state.playback.noteId === noteId) {
@@ -805,19 +839,25 @@
       state.playback.noteId = noteId;
 
       audio.addEventListener("timeupdate", () => {
+        const totSec =
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? audio.duration
+            : rec.durationSec || 0;
+        const curSec = audio.currentTime || 0;
         if (timeEl) {
-          const cur = formatDuration(audio.currentTime || 0);
-          const tot = formatDuration(
-            Number.isFinite(audio.duration) ? audio.duration : rec.durationSec || 0
-          );
-          timeEl.textContent = `${cur} / ${tot}`;
+          timeEl.textContent = `${formatDuration(curSec)} / ${formatDuration(totSec)}`;
+        }
+        if (progressEl && totSec > 0) {
+          const pct = Math.max(0, Math.min(100, (curSec / totSec) * 100));
+          progressEl.style.width = `${pct.toFixed(1)}%`;
         }
       });
 
       audio.addEventListener("ended", () => {
         if (iconEl) iconEl.textContent = "play_arrow";
         if (labelEl) labelEl.textContent = "다시 듣기";
-        if (timeEl) timeEl.textContent = formatDuration(rec.durationSec || 0);
+        if (timeEl) timeEl.textContent = `00:00 / ${formatDuration(rec.durationSec || 0)}`;
+        if (progressEl) progressEl.style.width = "0%";
       });
 
       await audio.play();
@@ -2192,7 +2232,8 @@
           state.selectedNoteId,
           el.editorAudioPlayIcon,
           el.editorAudioPlayLabel,
-          el.editorAudioTime
+          el.editorAudioTime,
+          el.editorAudioProgress
         );
       });
     }
@@ -2203,15 +2244,28 @@
           state.modalNoteId,
           el.modalAudioPlayIcon,
           el.modalAudioPlayLabel,
-          el.modalAudioTime
+          el.modalAudioTime,
+          el.modalAudioProgress
         );
       });
     }
 
-    // Mobile modal events
-    el.closeModalBtn.addEventListener("click", closeNoteModal);
-    el.noteModal.addEventListener("click", (e) => {
-      if (e.target === el.noteModal) closeNoteModal();
+    // Dedicated detail view events + Android/Browser back (popstate)
+    if (el.detailBackHomeBtn) {
+      el.detailBackHomeBtn.addEventListener("click", () => closeNoteModal(false));
+    }
+    window.addEventListener("popstate", (e) => {
+      const st = e.state;
+      if (st && st.view === "detail" && st.noteId) {
+        const exists = state.notes.some((n) => n.id === st.noteId);
+        if (exists) {
+          openNoteModal(st.noteId, true);
+          return;
+        }
+      }
+      if (state.view === "detail") {
+        closeNoteModal(true);
+      }
     });
     el.modalBodyInput.addEventListener("input", () => {
       el.modalCharCount.textContent = `${el.modalBodyInput.value.length}자`;
@@ -2236,7 +2290,7 @@
       }
       el.copyModalLabel.textContent = "복사 완료";
       setTimeout(() => {
-        el.copyModalLabel.textContent = "복사";
+        el.copyModalLabel.textContent = "텍스트 복사";
       }, 1600);
     });
 
