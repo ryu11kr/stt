@@ -335,6 +335,12 @@
     resetVoiceCmdsBtn: document.getElementById("reset-voice-cmds-btn"),
     pwaInstallBtn: document.getElementById("pwa-install-btn"),
     pwaInstallGuide: document.getElementById("pwa-install-guide"),
+    localResetPromptBtn: document.getElementById("local-reset-prompt-btn"),
+    localResetConfirm: document.getElementById("local-reset-confirm"),
+    localResetCancelBtn: document.getElementById("local-reset-cancel-btn"),
+    localResetConfirmBtn: document.getElementById("local-reset-confirm-btn"),
+    localResetToast: document.getElementById("local-reset-toast"),
+    localResetToastText: document.getElementById("local-reset-toast-text"),
 
     // PWA Update Banner
     pwaUpdateBanner: document.getElementById("pwa-update-banner"),
@@ -2489,6 +2495,63 @@
     });
 
     // PWA install guide / prompt
+    if (el.localResetPromptBtn) {
+      el.localResetPromptBtn.addEventListener("click", () => {
+        el.localResetConfirm.hidden = false;
+      });
+    }
+    if (el.localResetCancelBtn) {
+      el.localResetCancelBtn.addEventListener("click", () => {
+        el.localResetConfirm.hidden = true;
+      });
+    }
+    if (el.localResetConfirmBtn) {
+      el.localResetConfirmBtn.addEventListener("click", async () => {
+        stopAudioPlayback();
+        if (window.BadacheopAudioStore && typeof window.BadacheopAudioStore.clearAllAudio === "function") {
+          try {
+            await window.BadacheopAudioStore.clearAllAudio();
+          } catch (_) {}
+        }
+        try {
+          Object.keys(STORAGE_KEYS).forEach((k) => {
+            localStorage.removeItem(STORAGE_KEYS[k]);
+          });
+        } catch (_) {}
+
+        state.notes = [];
+        saveJSON(STORAGE_KEYS.notes, []);
+        state.categories = DEFAULT_CATEGORIES.slice();
+        state.recordCategory = state.categories[0] || "아이디어";
+        state.filterCategory = "전체";
+        state.searchQuery = "";
+        state.selectedNoteId = null;
+        state.modalNoteId = null;
+        state.voiceCommands = Object.assign({}, DEFAULT_VOICE_COMMANDS);
+        state.prefs = { autoSave: true, wakeLock: true, darkMode: false };
+        sttConfig.whisperEndpoint = resolveEffectiveWhisperEndpoint();
+
+        el.transcriptInput.value = "";
+        if (el.mobileSearchInput) el.mobileSearchInput.value = "";
+        if (el.desktopSearchInput) el.desktopSearchInput.value = "";
+
+        applyTheme();
+        renderRecordCategories();
+        renderFilterChips();
+        renderVoiceCommandBar();
+        renderNotesList();
+        renderDesktopEditor();
+        renderSettings();
+
+        el.localResetConfirm.hidden = true;
+        showToast(
+          el.localResetToast,
+          el.localResetToastText,
+          "이 기기의 모든 데이터가 초기화되었습니다."
+        );
+      });
+    }
+
     el.pwaInstallBtn.addEventListener("click", async () => {
       if (state.deferredInstallPrompt) {
         state.deferredInstallPrompt.prompt();
@@ -2505,7 +2568,7 @@
       el.pwaInstallBtn.querySelector("span:last-child").textContent = "홈 화면에 바로 설치";
     });
 
-    // PWA update banner: waiting 워커에 SKIP_WAITING 전송 → controllerchange 시 1회만 리로드
+    // PWA update banner: waiting 워커가 있으면 SKIP_WAITING 전송 → controllerchange 시 1회만 리로드
     el.pwaUpdateReloadBtn.addEventListener("click", () => {
       try {
         sessionStorage.setItem("badacheop_update_complete_pending", "1");
@@ -2514,6 +2577,8 @@
       const waiting = state.swWaiting;
       if (waiting) {
         waiting.postMessage({ type: "SKIP_WAITING" });
+      } else {
+        window.location.reload();
       }
     });
     el.pwaUpdateDismissBtn.addEventListener("click", () => {
@@ -2563,16 +2628,34 @@
 
     if (!("serviceWorker" in navigator)) return;
 
+    const isLocalDev =
+      location.hostname === "127.0.0.1" || location.hostname === "localhost";
     let swReg = null;
     let bannerShown = false;
     let refreshing = false;
+    const watchedRegs = new WeakSet();
+    const watchedWorkers = new WeakSet();
 
-    function showUpdateBannerIfWaiting(waitingWorker) {
-      if (!navigator.serviceWorker.controller || !waitingWorker) return;
-      state.swWaiting = waitingWorker;
+    function showUpdateBanner(waitingWorker) {
+      if (waitingWorker) state.swWaiting = waitingWorker;
       if (bannerShown) return;
       bannerShown = true;
       el.pwaUpdateBanner.hidden = false;
+    }
+
+    function showUpdateBannerIfWaiting(waitingWorker) {
+      if (!navigator.serviceWorker.controller || !waitingWorker) return;
+      showUpdateBanner(waitingWorker);
+    }
+
+    function watchInstallingWorker(reg, worker) {
+      if (!worker || watchedWorkers.has(worker)) return;
+      watchedWorkers.add(worker);
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "installed") {
+          showUpdateBannerIfWaiting(reg.waiting || worker);
+        }
+      });
     }
 
     function attachWaitingListener(reg) {
@@ -2580,14 +2663,13 @@
       if (reg.waiting) {
         showUpdateBannerIfWaiting(reg.waiting);
       }
+      if (reg.installing) {
+        watchInstallingWorker(reg, reg.installing);
+      }
+      if (watchedRegs.has(reg)) return;
+      watchedRegs.add(reg);
       reg.addEventListener("updatefound", () => {
-        const nw = reg.installing;
-        if (!nw) return;
-        nw.addEventListener("statechange", () => {
-          if (nw.state === "installed") {
-            showUpdateBannerIfWaiting(reg.waiting || nw);
-          }
-        });
+        watchInstallingWorker(reg, reg.installing);
       });
     }
 
@@ -2601,12 +2683,16 @@
       if (!swReg) return;
       try {
         const nextBuild = await fetchBuildVersion();
-        if (nextBuild !== currentBuild) {
+        if (Number(nextBuild) > Number(currentBuild) || nextBuild !== currentBuild) {
+          const buildIncreased = Number(nextBuild) > Number(currentBuild);
           currentBuild = nextBuild;
           swReg = await navigator.serviceWorker.register(
             `./sw.js?build=${encodeURIComponent(currentBuild)}`
           );
           attachWaitingListener(swReg);
+          if (isLocalDev && buildIncreased) {
+            showUpdateBanner(swReg.waiting || null);
+          }
         } else {
           await swReg.update();
         }
@@ -2623,8 +2709,8 @@
       attachWaitingListener(swReg);
     } catch (_) {}
 
-    // 주기적/복귀 시 워커 업데이트 확인만 수행 (배너는 실제 controller + waiting 일 때만 표시)
-    setInterval(checkForUpdates, 60000);
+    // 로컬(serve.ps1)은 3초마다 version.json 확인, 배포는 30초 + 포커스/복귀 시 확인
+    setInterval(checkForUpdates, isLocalDev ? 3000 : 30000);
     window.addEventListener("focus", checkForUpdates);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") checkForUpdates();

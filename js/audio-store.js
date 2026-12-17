@@ -66,9 +66,22 @@
     } catch (_) {}
   }
 
+  async function clearAllAudio() {
+    try {
+      const db = await openDB();
+      await new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    } catch (_) {}
+  }
+
   window.BadacheopAudioStore = {
     saveAudio,
     getAudio,
     deleteAudio,
+    clearAllAudio,
   };
 })();
