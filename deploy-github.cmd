@@ -24,6 +24,12 @@ set "GIT_AUTHOR_NAME=%GH_USER%"
 set "GIT_COMMITTER_NAME=%GH_USER%"
 set "GIT_AUTHOR_EMAIL=%GH_ID%+%GH_USER%@users.noreply.github.com"
 set "GIT_COMMITTER_EMAIL=%GH_ID%+%GH_USER%@users.noreply.github.com"
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\verify-pwa.ps1"
+if errorlevel 1 (
+  echo ERROR: verify-pwa.ps1 failed. Push aborted.
+  pause
+  exit /b 1
+)
 powershell -NoProfile -ExecutionPolicy Bypass -Command ". '.\shell-version.ps1'; $b = Sync-ShellVersion -Root (Get-Location).Path; if ($b) { Write-Host ('PWA build bumped to ' + $b) }"
 git add -A
 git status --short

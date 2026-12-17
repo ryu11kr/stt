@@ -11,6 +11,7 @@ const APP_SHELL = [
   "./privacy.html",
   "./terms.html",
   "./css/styles.css",
+  "./js/app-updater.js",
   "./js/app.js",
   "./js/cloud-sync.js",
   "./version.json",
