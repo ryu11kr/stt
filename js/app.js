@@ -3,6 +3,7 @@
 
   const STORAGE_KEYS = {
     notes: "badacheop_notes_v1",
+    deletedNoteIds: "badacheop_deleted_note_ids_v1",
     categories: "badacheop_categories",
     voiceCommands: "badacheop_voice_commands",
     prefs: "badacheop_prefs_v1",
@@ -63,36 +64,6 @@
     "nextCat",
   ];
 
-  function createSeedNotes() {
-    const now = Date.now();
-    return [
-      {
-        id: "seed-1",
-        title: "새벽 산책 중 떠오른 후렴구 가사",
-        body: "젖은 아스팔트 위로 번지는 가로등 불빛처럼, 멈춰 선 순간에도 시간은 조용히 흘러가네. 2절 브릿지는 어쿠스틱 기타 아르페지오로 전환하기.\n\n후렴 전에는 한 박자 쉬고 들어가서 보컬 숨소리가 먼저 들리게 배치하면 여운이 더 길게 남을 것 같다.",
-        category: "가사·창작",
-        createdAt: now - 1000 * 60 * 35,
-        durationSec: 48,
-      },
-      {
-        id: "seed-2",
-        title: "음성 인식 PWA 오프라인 캐시 점검",
-        body: "서비스 워커 앱 셸에 CSS와 JS를 모두 포함해 두고, 오프라인 상태에서도 로컬 저장소 기록이 즉시 열리도록 유지한다.",
-        category: "개발·업무",
-        createdAt: now - 1000 * 60 * 60 * 4,
-        durationSec: 65,
-      },
-      {
-        id: "seed-3",
-        title: "한국 근현대사 4강 핵심 요약",
-        body: "개항기 조약 체결 과정과 근대 교육 제도의 변화 흐름을 중심으로 시험 출제 포인트를 받아적음.",
-        category: "학습 메모",
-        createdAt: now - 1000 * 60 * 60 * 26,
-        durationSec: 272,
-      },
-    ];
-  }
-
   /* ---------- Storage Helpers ---------- */
   function loadJSON(key, fallback) {
     try {
@@ -141,9 +112,7 @@
   function loadNotes() {
     const parsed = loadJSON(STORAGE_KEYS.notes, null);
     if (Array.isArray(parsed)) return parsed;
-    const seeded = createSeedNotes();
-    saveJSON(STORAGE_KEYS.notes, seeded);
-    return seeded;
+    return [];
   }
 
   /* ---------- App State ---------- */
@@ -153,6 +122,7 @@
     categories: loadCategories(),
     voiceCommands: loadVoiceCommands(),
     prefs: loadPrefs(),
+    deletedNoteIds: loadJSON(STORAGE_KEYS.deletedNoteIds, []),
     recordCategory: "",
     filterCategory: "전체",
     searchQuery: "",
@@ -1161,6 +1131,7 @@
       body,
       category: state.recordCategory,
       createdAt: Date.now(),
+      updatedAt: Date.now(),
       durationSec: durationSec || 0,
     };
 
@@ -1416,6 +1387,7 @@
       if (!note) return;
       note.title = el.editorTitle.value.trim() || deriveTitle(el.editorBody.value);
       note.body = el.editorBody.value;
+      note.updatedAt = Date.now();
       saveJSON(STORAGE_KEYS.notes, state.notes);
       setDesktopEditorDirty(false);
       renderNotesList();
@@ -1464,6 +1436,7 @@
     el.editorDeleteConfirmBtn.addEventListener("click", () => {
       const deletedId = state.selectedNoteId;
       state.notes = state.notes.filter((n) => n.id !== deletedId);
+      recordDeletedNoteId(deletedId);
       state.selectedNoteId = state.notes[0] ? state.notes[0].id : null;
       saveJSON(STORAGE_KEYS.notes, state.notes);
       renderNotesList();
@@ -1498,6 +1471,7 @@
       note.title = el.modalTitleInput.value.trim() || deriveTitle(el.modalBodyInput.value);
       note.body = el.modalBodyInput.value;
       note.category = state.modalCategoryDraft || note.category;
+      note.updatedAt = Date.now();
       saveJSON(STORAGE_KEYS.notes, state.notes);
       renderNotesList();
       renderDesktopEditor();
@@ -1546,6 +1520,7 @@
     el.modalDeleteConfirmBtn.addEventListener("click", () => {
       const deletedId = state.modalNoteId;
       state.notes = state.notes.filter((n) => n.id !== deletedId);
+      recordDeletedNoteId(deletedId);
       if (state.selectedNoteId === deletedId) {
         state.selectedNoteId = state.notes[0] ? state.notes[0].id : null;
       }
@@ -1697,6 +1672,7 @@
 
         state.notes = [];
         saveJSON(STORAGE_KEYS.notes, []);
+        state.deletedNoteIds = [];
         state.categories = DEFAULT_CATEGORIES.slice();
         state.recordCategory = state.categories[0] || "아이디어";
         state.filterCategory = "전체";
@@ -1951,10 +1927,153 @@
     }
   }
 
+  function recordDeletedNoteId(id) {
+    if (!id) return;
+    if (!Array.isArray(state.deletedNoteIds)) state.deletedNoteIds = [];
+    if (!state.deletedNoteIds.includes(id)) {
+      state.deletedNoteIds.push(id);
+      saveJSON(STORAGE_KEYS.deletedNoteIds, state.deletedNoteIds);
+    }
+  }
+
+  function getLocalSyncPayload() {
+    return {
+      notes: Array.isArray(state.notes) ? state.notes : [],
+      categories: Array.isArray(state.categories) ? state.categories : [],
+      voiceCommands: state.voiceCommands || Object.assign({}, DEFAULT_VOICE_COMMANDS),
+      deletedNoteIds: Array.isArray(state.deletedNoteIds) ? state.deletedNoteIds : [],
+    };
+  }
+
+  function mergeCloudPayloads(localPayload, remotePayload) {
+    const remote = remotePayload && typeof remotePayload === "object" ? remotePayload : {};
+    const deletedSet = new Set([
+      ...(Array.isArray(localPayload.deletedNoteIds) ? localPayload.deletedNoteIds : []),
+      ...(Array.isArray(remote.deletedNoteIds) ? remote.deletedNoteIds : []),
+    ]);
+
+    const noteMap = new Map();
+    const remoteNotes = Array.isArray(remote.notes) ? remote.notes : [];
+    const localNotes = Array.isArray(localPayload.notes) ? localPayload.notes : [];
+
+    remoteNotes.forEach((n) => {
+      if (!n || !n.id || deletedSet.has(n.id)) return;
+      noteMap.set(n.id, n);
+    });
+
+    localNotes.forEach((n) => {
+      if (!n || !n.id || deletedSet.has(n.id)) return;
+      const existing = noteMap.get(n.id);
+      if (!existing) {
+        noteMap.set(n.id, n);
+        return;
+      }
+      const localTs = Number(n.updatedAt || n.createdAt || 0);
+      const remoteTs = Number(existing.updatedAt || existing.createdAt || 0);
+      if (localTs >= remoteTs) {
+        noteMap.set(n.id, n);
+      }
+    });
+
+    const notes = Array.from(noteMap.values()).sort(
+      (a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0)
+    );
+
+    const catSet = new Set();
+    [
+      ...(Array.isArray(localPayload.categories) ? localPayload.categories : []),
+      ...(Array.isArray(remote.categories) ? remote.categories : []),
+    ].forEach((c) => {
+      const name = String(c || "").trim();
+      if (name) catSet.add(name);
+    });
+    const categories = catSet.size > 0 ? Array.from(catSet) : DEFAULT_CATEGORIES.slice();
+
+    const voiceCommands = Object.assign(
+      {},
+      DEFAULT_VOICE_COMMANDS,
+      remote.voiceCommands && typeof remote.voiceCommands === "object" ? remote.voiceCommands : {},
+      localPayload.voiceCommands && typeof localPayload.voiceCommands === "object"
+        ? localPayload.voiceCommands
+        : {}
+    );
+
+    return {
+      notes,
+      categories,
+      voiceCommands,
+      deletedNoteIds: Array.from(deletedSet),
+    };
+  }
+
+  function applyMergedSyncPayload(merged) {
+    state.notes = merged.notes;
+    if (!state.selectedNoteId || !state.notes.some((n) => n.id === state.selectedNoteId)) {
+      state.selectedNoteId = state.notes[0] ? state.notes[0].id : null;
+    }
+    saveJSON(STORAGE_KEYS.notes, state.notes);
+
+    state.categories = merged.categories;
+    saveJSON(STORAGE_KEYS.categories, state.categories);
+    if (!state.categories.includes(state.recordCategory)) {
+      state.recordCategory = state.categories[0] || "아이디어";
+    }
+
+    state.voiceCommands = merged.voiceCommands;
+    saveJSON(STORAGE_KEYS.voiceCommands, state.voiceCommands);
+
+    state.deletedNoteIds = merged.deletedNoteIds;
+    saveJSON(STORAGE_KEYS.deletedNoteIds, state.deletedNoteIds);
+
+    renderRecordCategories();
+    renderFilterChips();
+    renderNotesList();
+    renderDesktopEditor();
+    renderSettings();
+  }
+
+  async function syncNonDestructive({ pushToCloud = false } = {}) {
+    const remote = await window.BadacheopCloudSync.downloadPayload();
+    const local = getLocalSyncPayload();
+    const merged = mergeCloudPayloads(local, remote);
+    applyMergedSyncPayload(merged);
+
+    if (pushToCloud) {
+      await window.BadacheopCloudSync.uploadPayload(merged);
+    } else if (!remote) {
+      if (merged.notes.length > 0 || merged.deletedNoteIds.length > 0) {
+        await window.BadacheopCloudSync.uploadPayload(merged);
+      }
+    } else {
+      const remoteIds = new Set(
+        (Array.isArray(remote.notes) ? remote.notes : []).map((n) => n && n.id).filter(Boolean)
+      );
+      const remoteDel = new Set(
+        Array.isArray(remote.deletedNoteIds) ? remote.deletedNoteIds : []
+      );
+      const hasLocalAdditions =
+        merged.notes.some((n) => !remoteIds.has(n.id)) ||
+        merged.deletedNoteIds.some((id) => !remoteDel.has(id));
+      if (hasLocalAdditions) {
+        await window.BadacheopCloudSync.uploadPayload(merged);
+      }
+    }
+    return window.BadacheopCloudSync.getSnapshot();
+  }
+
   async function initCloudSync() {
     if (!window.BadacheopCloudSync) return;
     const snap = await window.BadacheopCloudSync.init();
     renderCloudSyncUI(snap);
+
+    if (snap.signedIn) {
+      try {
+        const syncedSnap = await syncNonDestructive({ pushToCloud: false });
+        renderCloudSyncUI(syncedSnap);
+      } catch (_) {
+        renderCloudSyncUI(window.BadacheopCloudSync.getSnapshot());
+      }
+    }
 
     if (el.cloudGoogleLoginBtn) {
       el.cloudGoogleLoginBtn.addEventListener("click", () => {
@@ -1972,11 +2091,7 @@
     if (el.cloudUploadBtn) {
       el.cloudUploadBtn.addEventListener("click", async () => {
         try {
-          const next = await window.BadacheopCloudSync.uploadPayload({
-            notes: state.notes,
-            categories: state.categories,
-            voiceCommands: state.voiceCommands,
-          });
+          const next = await syncNonDestructive({ pushToCloud: true });
           renderCloudSyncUI(next);
         } catch (err) {
           el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
@@ -1989,24 +2104,8 @@
     if (el.cloudDownloadBtn) {
       el.cloudDownloadBtn.addEventListener("click", async () => {
         try {
-          const payload = await window.BadacheopCloudSync.downloadPayload();
-          if (payload && typeof payload === "object") {
-            if (Array.isArray(payload.notes)) {
-              state.notes = payload.notes;
-              state.selectedNoteId = state.notes[0] ? state.notes[0].id : null;
-              saveJSON(STORAGE_KEYS.notes, state.notes);
-            }
-            if (Array.isArray(payload.categories) && payload.categories.length > 0) {
-              state.categories = payload.categories;
-              saveJSON(STORAGE_KEYS.categories, state.categories);
-            }
-            renderRecordCategories();
-            renderFilterChips();
-            renderNotesList();
-            renderDesktopEditor();
-            renderSettings();
-          }
-          renderCloudSyncUI(window.BadacheopCloudSync.getSnapshot());
+          const next = await syncNonDestructive({ pushToCloud: false });
+          renderCloudSyncUI(next);
         } catch (err) {
           el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
           el.cloudSyncMsg.classList.add("error-text");
