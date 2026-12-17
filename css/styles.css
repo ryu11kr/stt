@@ -108,9 +108,7 @@ body {
   -webkit-text-size-adjust: 100%;
   word-break: keep-all;
   overflow-wrap: break-word;
-  overflow-x: hidden;
-  touch-action: pan-x pan-y;
-  overscroll-behavior-y: contain;
+  overflow-x: clip;
 }
 
 button,

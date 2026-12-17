@@ -20,9 +20,10 @@ $types = @{
 
 Sync-ShellVersion -Root $root | Out-Null
 
-$listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port)
+. (Join-Path $PSScriptRoot "..\PwaServeLoop.ps1")
+
 try {
-  $listener.Start()
+  $listener = Start-PwaTcpListener -Port $port
 } catch {
   Write-Output ""
   Write-Output "오류: 포트 $port 를 쓸 수 없습니다."
@@ -37,7 +38,6 @@ Write-Output "http://127.0.0.1:$port/"
 Write-Output "종료: Ctrl+C  |  안 되면 창 X 닫기  |  uxpwa\stop-serves.cmd"
 Write-Output ""
 
-. (Join-Path $PSScriptRoot "..\PwaServeLoop.ps1")
 $serveState = Initialize-PwaServeShutdown -Listener $listener
 
 try {
