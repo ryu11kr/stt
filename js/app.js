@@ -401,15 +401,15 @@
 
     if (isIOS) {
       el.browserEnvMsg.textContent =
-        "인앱 브라우저에서는 음성 인식이 제한될 수 있습니다. Safari로 열어 홈 화면에 추가해 보세요.";
+        "인앱 브라우저에서는 음성 인식이 제한될 수 있습니다. 일반 Safari 웹 탭에서 바로 열어 사용해 주세요.";
       el.browserEnvActionBtn.textContent = "주소 복사";
     } else if (isSamsung) {
       el.browserEnvMsg.textContent =
-        "삼성 인터넷에서는 음성 인식이 제한될 수 있습니다. Chrome 브라우저로 열어 이용해 주세요.";
+        "삼성 인터넷에서는 음성 인식이 제한될 수 있습니다. Chrome 브라우저로 열어 앱 설치(PWA)로 이용해 주세요.";
       el.browserEnvActionBtn.textContent = isAndroid ? "Chrome으로 열기" : "주소 복사";
     } else {
       el.browserEnvMsg.textContent =
-        "인앱 브라우저에서는 음성 인식이 제한될 수 있습니다. Chrome 브라우저로 열어 이용해 주세요.";
+        "인앱 브라우저에서는 음성 인식이 제한될 수 있습니다. Chrome 브라우저로 열어 앱 설치(PWA)로 이용해 주세요.";
       el.browserEnvActionBtn.textContent = isAndroid ? "Chrome으로 열기" : "주소 복사";
     }
 
@@ -465,13 +465,8 @@
     if (el.headerBackHomeBtn) el.headerBackHomeBtn.hidden = isHome;
     if (el.desktopSettingsBtn) el.desktopSettingsBtn.hidden = !isHome;
 
-    if (isHome) {
-      el.headerSubtitle.textContent = "실시간 음성 받아쓰기";
-    } else if (isSettings) {
-      el.headerSubtitle.textContent = "카테고리 및 앱 설정";
+    if (isSettings) {
       renderSettings();
-    } else {
-      el.headerSubtitle.textContent = "기록 상세·수정";
     }
     window.scrollTo({ top: 0, behavior: "auto" });
   }
@@ -1703,20 +1698,60 @@
       });
     }
 
-    el.pwaInstallBtn.addEventListener("click", async () => {
-      if (state.deferredInstallPrompt) {
-        state.deferredInstallPrompt.prompt();
-        await state.deferredInstallPrompt.userChoice;
-        state.deferredInstallPrompt = null;
-        return;
+    async function triggerPwaInstallPrompt() {
+      if (!state.deferredInstallPrompt) return false;
+      const promptEvent = state.deferredInstallPrompt;
+      promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      state.deferredInstallPrompt = null;
+      if (choice && choice.outcome === "accepted" && el.browserEnvBanner) {
+        el.browserEnvBanner.hidden = true;
       }
+      return true;
+    }
+
+    el.pwaInstallBtn.addEventListener("click", async () => {
+      const triggered = await triggerPwaInstallPrompt();
+      if (triggered) return;
       el.pwaInstallGuide.hidden = !el.pwaInstallGuide.hidden;
     });
 
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       state.deferredInstallPrompt = e;
-      el.pwaInstallBtn.querySelector("span:last-child").textContent = "홈 화면에 바로 설치";
+      const btnLabel = el.pwaInstallBtn.querySelector("span:last-child");
+      if (btnLabel) btnLabel.textContent = "앱 설치하기";
+
+      const isStandalone =
+        window.matchMedia("(display-mode: standalone)").matches ||
+        window.navigator.standalone === true;
+      let dismissed = false;
+      try {
+        dismissed = sessionStorage.getItem("badacheop_install_dismissed") === "1";
+      } catch (_) {}
+
+      if (!isStandalone && !dismissed && el.browserEnvBanner) {
+        el.browserEnvMsg.textContent =
+          "Chrome에서 받아첩 앱을 설치하면 전체 화면으로 더 빠르고 편하게 사용할 수 있습니다.";
+        el.browserEnvActionBtn.textContent = "앱 설치하기";
+        el.browserEnvActionBtn.onclick = () => {
+          triggerPwaInstallPrompt();
+        };
+        el.browserEnvDismissBtn.onclick = () => {
+          el.browserEnvBanner.hidden = true;
+          try {
+            sessionStorage.setItem("badacheop_install_dismissed", "1");
+          } catch (_) {}
+        };
+        el.browserEnvBanner.hidden = false;
+      }
+    });
+
+    window.addEventListener("appinstalled", () => {
+      state.deferredInstallPrompt = null;
+      if (el.browserEnvBanner) el.browserEnvBanner.hidden = true;
+      const btnLabel = el.pwaInstallBtn.querySelector("span:last-child");
+      if (btnLabel) btnLabel.textContent = "설치 방법 보기";
     });
 
     // PWA update banner: waiting 워커가 있으면 SKIP_WAITING 전송 → controllerchange 시 1회만 리로드
