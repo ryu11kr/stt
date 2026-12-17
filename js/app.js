@@ -2074,7 +2074,7 @@
           attachWaitingListener(swReg);
           if (swReg.waiting) {
             showUpdateBannerIfWaiting(swReg.waiting);
-          } else if (isLocalDev) {
+          } else if (buildIncreased) {
             showUpdateBanner(null);
           }
         }
