@@ -1719,6 +1719,15 @@
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       state.deferredInstallPrompt = e;
+
+      const ua = navigator.userAgent || "";
+      const isSamsungOrOther =
+        /SamsungBrowser|Edg|OPR|Whale|UCBrowser|KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line|BAND|BytedanceWebview|TikTok|\bwv\b/i.test(
+          ua
+        );
+      const isRealChrome = /Chrome\//i.test(ua) && !isSamsungOrOther;
+      if (!isRealChrome) return;
+
       const btnLabel = el.pwaInstallBtn.querySelector("span:last-child");
       if (btnLabel) btnLabel.textContent = "앱 설치하기";
 
