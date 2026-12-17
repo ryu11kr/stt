@@ -14,6 +14,7 @@ const APP_SHELL = [
   "./js/app.js",
   "./js/audio-store.js",
   "./js/cloud-sync.js",
+  "./stt.config.json",
   "./version.json",
   "./manifest.webmanifest",
   "./pwa.config.json",
@@ -47,8 +48,13 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/")) return;
 
-  if (request.mode === "navigate") {
+  if (
+    request.mode === "navigate" ||
+    url.pathname.endsWith("/version.json") ||
+    url.pathname.endsWith("/stt.config.json")
+  ) {
     event.respondWith(networkFirst(request));
     return;
   }

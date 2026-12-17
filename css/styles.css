@@ -106,6 +106,9 @@ body {
   line-height: 22px;
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  overflow-x: hidden;
   touch-action: pan-x pan-y;
   overscroll-behavior-y: contain;
 }
@@ -315,7 +318,7 @@ a:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--gutter-sm);
+  gap: 6px;
 }
 
 .brand {
@@ -341,6 +344,7 @@ a:focus-visible {
   font-weight: 700;
   line-height: 22px;
   color: var(--on-surface);
+  white-space: nowrap;
 }
 
 .brand-sub {
@@ -348,6 +352,9 @@ a:focus-visible {
   font-size: 12px;
   color: var(--on-surface-variant);
   line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header-search-desktop {
@@ -357,7 +364,7 @@ a:focus-visible {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: var(--gutter-sm);
+  gap: 6px;
   flex-shrink: 0;
 }
 
@@ -369,6 +376,8 @@ a:focus-visible {
   border-radius: var(--radius-full);
   background: var(--surface-variant);
   color: var(--on-surface-variant);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .status-pill.is-offline {
@@ -614,6 +623,7 @@ a:focus-visible {
 
 .pad-status-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--gutter-sm);
@@ -622,8 +632,22 @@ a:focus-visible {
 .pad-status-left,
 .pad-status-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--gutter-sm);
+  min-width: 0;
+}
+
+.pad-status-right {
+  margin-left: auto;
+}
+
+.pad-status-bar .badge-status,
+.pad-status-bar .badge-wakelock,
+.pad-status-bar .link-inline,
+.pad-status-bar #recording-timer {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .badge-status {
@@ -636,6 +660,8 @@ a:focus-visible {
   color: var(--on-surface-variant);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .badge-status.is-recording {
@@ -676,6 +702,13 @@ a:focus-visible {
   animation: wavePulse 700ms ease-in-out infinite alternate;
 }
 
+/* 실제 마이크 입력(AnalyserNode)으로 움직일 때는 CSS 애니메이션 끄기 */
+.waveform.is-live .wave-bar {
+  animation: none;
+  transform: scaleY(0.3);
+  transition: transform 80ms linear;
+}
+
 @keyframes wavePulse {
   from { transform: scaleY(0.45); opacity: 0.65; }
   to { transform: scaleY(1.15); opacity: 1; }
@@ -687,7 +720,22 @@ a:focus-visible {
   background: var(--surface-low);
   border: 1px solid var(--outline-variant);
   font-size: 12px;
+  line-height: 18px;
   color: var(--on-surface-variant);
+}
+
+.speech-notice.is-error {
+  background: var(--error-container);
+  border-color: var(--error);
+  color: var(--on-error-container);
+  font-weight: 500;
+}
+
+.speech-notice.is-warning {
+  background: var(--surface-variant);
+  border-color: var(--warning);
+  color: var(--on-surface);
+  font-weight: 500;
 }
 
 .transcript-textarea {
@@ -770,8 +818,19 @@ a:focus-visible {
 
 .pad-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--gutter-sm);
+}
+
+.pad-actions > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#active-actions #pause-dictation-btn,
+#active-actions .btn-accent-pill {
+  flex: 1 0 auto;
 }
 
 /* Chips */
@@ -788,6 +847,12 @@ a:focus-visible {
   overflow-x: auto;
   padding-bottom: 4px;
   gap: var(--gutter-sm);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.filter-chips::-webkit-scrollbar {
+  display: none;
 }
 
 .chip {
@@ -1087,6 +1152,13 @@ a:focus-visible {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--gutter-sm);
+}
+
+.grid-2-actions > button,
+.grid-2-actions > .file-btn-label {
+  white-space: nowrap;
+  padding-left: 12px;
+  padding-right: 12px;
 }
 
 .file-btn-label {

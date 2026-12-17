@@ -1,0 +1,7 @@
+{
+  "whisperEndpoint": "",
+  "whisperModel": "whisper-1",
+  "language": "ko",
+  "segmentMs": 3000,
+  "silenceRms": 0
+}

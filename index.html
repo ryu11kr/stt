@@ -426,7 +426,7 @@
           <div class="grid-2-actions">
             <button id="export-backup-btn" type="button" class="btn-primary">
               <span class="material-symbols-outlined icon-md" aria-hidden="true">download</span>
-              <span>백업 파일(.json) 내보내기</span>
+              <span>JSON 내보내기</span>
             </button>
             <label for="import-backup-input" class="btn-secondary file-btn-label">
               <span class="material-symbols-outlined icon-md" aria-hidden="true">upload</span>
@@ -494,6 +494,30 @@
         </section>
 
         <!-- Dictation & Storage Preferences -->
+        <section aria-labelledby="whisper-settings-heading" class="card settings-card">
+          <div class="sync-card-head">
+            <div class="sync-title-wrap">
+              <span class="material-symbols-outlined icon-lg primary-text" aria-hidden="true">graphic_eq</span>
+              <h2 id="whisper-settings-heading" class="headline-md">음성 변환 서버 (Whisper)</h2>
+            </div>
+            <span id="whisper-conn-badge" class="badge-status">확인 중</span>
+          </div>
+          <p class="body-md muted">
+            자체 Whisper 서버(또는 Vercel <code>WHISPER_API_URL</code>)를 연결하면 아이폰에서도 마이크 권한 1회로 녹음과 실시간 변환이 단일 파이프라인으로 동작합니다.
+          </p>
+          <form id="whisper-endpoint-form" class="add-cat-form">
+            <input
+              id="whisper-endpoint-input"
+              type="url"
+              aria-label="Whisper 서버 엔드포인트 URL"
+              placeholder="https://.../v1/audio/transcriptions (비우면 서버 기본값)"
+              class="input-pill"
+            />
+            <button type="submit" class="btn-primary shrink-0">적용</button>
+          </form>
+          <p id="whisper-status-note" class="label-sm muted" aria-live="polite"></p>
+        </section>
+
         <section aria-labelledby="app-prefs-heading" class="card settings-card">
           <h2 id="app-prefs-heading" class="headline-md">받아쓰기 및 저장 설정</h2>
 
