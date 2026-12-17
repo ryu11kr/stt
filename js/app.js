@@ -1876,8 +1876,10 @@
             `./sw.js?build=${encodeURIComponent(currentBuild)}`
           );
           attachWaitingListener(swReg);
-          if (isLocalDev && buildIncreased) {
-            showUpdateBanner(swReg.waiting || null);
+          if (swReg.waiting) {
+            showUpdateBannerIfWaiting(swReg.waiting);
+          } else if (isLocalDev && buildIncreased) {
+            showUpdateBanner(null);
           }
         } else {
           await swReg.update();
