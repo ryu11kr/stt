@@ -139,6 +139,8 @@
     },
     deferredInstallPrompt: null,
     swWaiting: null,
+    pendingSaveDurationSec: 0,
+    saveModalCategoryDraft: "",
   };
 
   state.recordCategory = state.categories[0] || "아이디어";
@@ -285,6 +287,13 @@
     browserEnvMsg: document.getElementById("browser-env-msg"),
     browserEnvActionBtn: document.getElementById("browser-env-action-btn"),
     browserEnvDismissBtn: document.getElementById("browser-env-dismiss-btn"),
+
+    // Save Title & Category Modal
+    saveNoteModal: document.getElementById("save-note-modal"),
+    saveNoteForm: document.getElementById("save-note-form"),
+    saveNoteTitleInput: document.getElementById("save-note-title-input"),
+    saveNoteCatGroup: document.getElementById("save-note-cat-group"),
+    saveNoteCancelBtn: document.getElementById("save-note-cancel-btn"),
 
     // Update Complete Modal
     updateCompleteModal: document.getElementById("update-complete-modal"),
@@ -1113,18 +1122,22 @@
     updateDictationUI();
   }
 
-  function saveCurrentPadNote(durationSec) {
+  function saveCurrentPadNote(durationSec, customTitle, customCategory) {
     const body = el.transcriptInput.value.trim();
     if (!body) {
       showToast(el.saveToast, el.saveToastText, "저장할 텍스트가 없습니다.");
       return;
     }
 
+    const title = String(customTitle || "").trim() || deriveTitle(body);
+    const category = customCategory || state.recordCategory;
+    state.recordCategory = category;
+
     const newNote = {
       id: "note-" + Date.now(),
-      title: deriveTitle(body),
+      title,
       body,
-      category: state.recordCategory,
+      category,
       createdAt: Date.now(),
       updatedAt: Date.now(),
       durationSec: durationSec || 0,
@@ -1138,6 +1151,7 @@
     state.dictation.committedText = "";
     state.dictation.interimText = "";
     updateManualSaveVisibility();
+    renderRecordCategories();
     renderNotesList();
     if (isDesktopViewport()) renderDesktopEditor();
     showToast(
@@ -1145,6 +1159,70 @@
       el.saveToastText,
       "저장됨 · 기기 보관함에 안전하게 기록되었습니다."
     );
+  }
+
+  function syncSaveModalViewport() {
+    if (!el.saveNoteModal || el.saveNoteModal.hidden) return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+    el.saveNoteModal.style.top = `${Math.max(0, vv.offsetTop)}px`;
+    el.saveNoteModal.style.height = `${vv.height}px`;
+  }
+
+  function renderSaveModalCategories() {
+    if (!el.saveNoteCatGroup) return;
+    el.saveNoteCatGroup.innerHTML = "";
+    state.categories.forEach((cat) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const active = state.saveModalCategoryDraft === cat;
+      btn.className = "chip" + (active ? " is-active" : "");
+      btn.textContent = cat;
+      btn.setAttribute("aria-pressed", String(active));
+      btn.addEventListener("click", () => {
+        state.saveModalCategoryDraft = cat;
+        renderSaveModalCategories();
+      });
+      el.saveNoteCatGroup.appendChild(btn);
+    });
+  }
+
+  function openSaveNoteModal(durationSec) {
+    const body = el.transcriptInput.value.trim();
+    if (!body) {
+      showToast(el.saveToast, el.saveToastText, "저장할 텍스트가 없습니다.");
+      return;
+    }
+    if (!el.saveNoteModal) {
+      saveCurrentPadNote(durationSec);
+      return;
+    }
+
+    state.pendingSaveDurationSec = durationSec || 0;
+    state.saveModalCategoryDraft = state.recordCategory;
+
+    if (el.saveNoteTitleInput) {
+      el.saveNoteTitleInput.value = "";
+      el.saveNoteTitleInput.placeholder = `${deriveTitle(body)} (비워두면 자동 입력)`;
+    }
+    renderSaveModalCategories();
+    el.saveNoteModal.hidden = false;
+    syncSaveModalViewport();
+
+    if (el.saveNoteTitleInput) {
+      try {
+        el.saveNoteTitleInput.focus({ preventScroll: true });
+      } catch (_) {
+        el.saveNoteTitleInput.focus();
+      }
+    }
+  }
+
+  function closeSaveNoteModal() {
+    if (!el.saveNoteModal) return;
+    el.saveNoteModal.hidden = true;
+    el.saveNoteModal.style.top = "";
+    el.saveNoteModal.style.height = "";
   }
 
   function stopAndSaveDictation() {
@@ -1158,8 +1236,10 @@
     setSpeechNotice("");
     updateDictationUI();
 
-    if (state.prefs.autoSave || el.transcriptInput.value.trim().length > 0) {
-      saveCurrentPadNote(duration);
+    if (el.transcriptInput.value.trim().length > 0) {
+      openSaveNoteModal(duration);
+    } else if (state.prefs.autoSave) {
+      showToast(el.saveToast, el.saveToastText, "저장할 텍스트가 없습니다.");
     }
   }
 
@@ -1354,7 +1434,30 @@
     });
     el.cancelDictationBtn.addEventListener("click", cancelDictation);
     el.stopSaveBtn.addEventListener("click", stopAndSaveDictation);
-    el.manualSaveBtn.addEventListener("click", () => saveCurrentPadNote(0));
+    el.manualSaveBtn.addEventListener("click", () => openSaveNoteModal(0));
+
+    if (el.saveNoteForm) {
+      el.saveNoteForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const customTitle = el.saveNoteTitleInput ? el.saveNoteTitleInput.value : "";
+        const category = state.saveModalCategoryDraft || state.recordCategory;
+        const duration = state.pendingSaveDurationSec || 0;
+        closeSaveNoteModal();
+        saveCurrentPadNote(duration, customTitle, category);
+      });
+    }
+    if (el.saveNoteCancelBtn) {
+      el.saveNoteCancelBtn.addEventListener("click", closeSaveNoteModal);
+    }
+    if (el.saveNoteModal) {
+      el.saveNoteModal.addEventListener("click", (e) => {
+        if (e.target === el.saveNoteModal) closeSaveNoteModal();
+      });
+    }
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", syncSaveModalViewport);
+      window.visualViewport.addEventListener("scroll", syncSaveModalViewport);
+    }
 
     // Voice command quick chips & drawer
     el.voiceCmdBar.querySelectorAll(".voice-cmd-chip[data-voice-action]").forEach((btn) => {

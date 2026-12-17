@@ -801,6 +801,40 @@
         </button>
       </nav>
 
+      <!-- Save Title & Category Confirmation Modal (Top-aligned for mobile keyboard) -->
+      <div id="save-note-modal" class="save-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="save-modal-heading">
+        <form id="save-note-form" class="save-modal-card">
+          <div class="save-modal-head">
+            <div>
+              <h3 id="save-modal-heading" class="headline-md">메모 저장</h3>
+              <p class="body-sm muted">제목을 입력하고 카테고리를 확인하세요. 비워두면 첫 줄이 제목이 됩니다.</p>
+            </div>
+          </div>
+
+          <div class="save-modal-field">
+            <label for="save-note-title-input" class="label-sm muted">제목</label>
+            <input
+              id="save-note-title-input"
+              type="text"
+              class="text-input"
+              placeholder="제목을 입력하세요 (비워두면 첫 줄 자동 입력)"
+              maxlength="120"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="save-modal-field">
+            <span class="label-sm muted">카테고리</span>
+            <div id="save-note-cat-group" class="chip-group" role="group" aria-label="저장할 카테고리 선택"></div>
+          </div>
+
+          <div class="save-modal-actions">
+            <button id="save-note-cancel-btn" type="button" class="btn-secondary">취소</button>
+            <button id="save-note-confirm-btn" type="submit" class="btn-primary">저장</button>
+          </div>
+        </form>
+      </div>
+
       <!-- Update Complete Confirmation Modal (Crisp Index Card) -->
       <div id="update-complete-modal" class="update-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="update-complete-title">
         <div class="update-modal-card">
