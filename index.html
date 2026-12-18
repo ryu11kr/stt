@@ -674,6 +674,11 @@
               </a>
             </li>
           </ul>
+
+          <button id="app-share-open-btn" type="button" class="support-dev-share-btn full-width">
+            <span class="material-symbols-outlined icon-md" aria-hidden="true">qr_code_2</span>
+            <span>지인에게 받아첩 추천하기 (QR · 링크)</span>
+          </button>
         </section>
 
         <!-- Policy Links (same policy as 투두첩) -->
@@ -888,6 +893,61 @@
 
           <button id="env-guide-ok-btn" type="button" class="btn-primary full-width">
             확인
+          </button>
+        </div>
+      </div>
+
+      <!-- App Share Modal (QR Code & Public Link) -->
+      <div id="app-share-modal" class="env-guide-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="app-share-title">
+        <div class="env-guide-card app-share-card">
+          <div class="env-guide-head">
+            <div class="env-guide-title-wrap">
+              <span class="env-guide-badge" aria-hidden="true">
+                <span class="material-symbols-outlined icon-md">qr_code_2</span>
+              </span>
+              <div>
+                <h3 id="app-share-title" class="headline-md">앱 공유하기</h3>
+                <p class="label-sm muted">가족·지인에게 받아첩 추천</p>
+              </div>
+            </div>
+            <button id="app-share-close-btn" type="button" class="btn-icon-subtle" aria-label="공유 창 닫기">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">close</span>
+            </button>
+          </div>
+
+          <p class="body-md muted app-share-desc">
+            QR 코드나 주소로 <strong class="primary-text">받아첩</strong>을 가족·지인에게 알려 줄 수 있습니다.
+          </p>
+
+          <figure class="app-share-qr-figure">
+            <div class="app-share-qr-frame">
+              <img
+                id="app-share-qr-img"
+                width="200"
+                height="200"
+                alt="받아첩 앱 QR 코드"
+                decoding="async"
+                class="app-share-qr-img"
+              />
+            </div>
+            <figcaption class="label-sm muted">QR 코드로 앱 열기</figcaption>
+          </figure>
+
+          <button id="app-share-link-btn" type="button" class="app-share-link-btn full-width">
+            <span id="app-share-host-label" class="mono-sm truncate"></span>
+            <span class="app-share-link-action shrink-0">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">share</span>
+              <span>주소 링크 공유</span>
+            </span>
+          </button>
+
+          <div id="app-share-status" class="toast-success" hidden role="status" aria-live="polite">
+            <span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>
+            <span id="app-share-status-text" class="label-sm"></span>
+          </div>
+
+          <button id="app-share-ok-btn" type="button" class="btn-secondary full-width">
+            닫기
           </button>
         </div>
       </div>

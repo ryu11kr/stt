@@ -294,6 +294,17 @@
     envGuidePrimaryMsg: document.getElementById("env-guide-primary-msg"),
     envGuideActionBtn: document.getElementById("env-guide-action-btn"),
 
+    // App Share Modal (QR Code & Public Link)
+    appShareOpenBtn: document.getElementById("app-share-open-btn"),
+    appShareModal: document.getElementById("app-share-modal"),
+    appShareCloseBtn: document.getElementById("app-share-close-btn"),
+    appShareOkBtn: document.getElementById("app-share-ok-btn"),
+    appShareQrImg: document.getElementById("app-share-qr-img"),
+    appShareLinkBtn: document.getElementById("app-share-link-btn"),
+    appShareHostLabel: document.getElementById("app-share-host-label"),
+    appShareStatus: document.getElementById("app-share-status"),
+    appShareStatusText: document.getElementById("app-share-status-text"),
+
     // Save Title & Category Modal
     saveNoteModal: document.getElementById("save-note-modal"),
     saveNoteForm: document.getElementById("save-note-form"),
@@ -538,6 +549,104 @@
     try {
       localStorage.setItem(ENV_GUIDE_SEEN_KEY, "1");
     } catch (_) {}
+  }
+
+  /* ---------- App Share Modal (QR · Link) ---------- */
+  function getAppPublicShareUrl() {
+    try {
+      const u = new URL(window.location.href);
+      u.search = "";
+      u.hash = "";
+      u.pathname = "/";
+      return u.href;
+    } catch (_) {
+      return window.location.origin + "/";
+    }
+  }
+
+  function formatAppShareUrlDisplay(absoluteUrl) {
+    try {
+      const host = new URL(absoluteUrl).hostname;
+      if (host) return host;
+    } catch (_) {}
+    return String(absoluteUrl || "").replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  }
+
+  function qrCodeImageUrl(text, size = 512) {
+    return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=14&data=${encodeURIComponent(
+      text
+    )}`;
+  }
+
+  function setAppShareStatus(message) {
+    if (!el.appShareStatus || !el.appShareStatusText) return;
+    const msg = String(message || "").trim();
+    if (!msg) {
+      el.appShareStatus.hidden = true;
+      el.appShareStatusText.textContent = "";
+      return;
+    }
+    el.appShareStatusText.textContent = msg;
+    el.appShareStatus.hidden = false;
+  }
+
+  function openAppShareModal() {
+    if (!el.appShareModal) return;
+    const shareUrl = getAppPublicShareUrl();
+    const displayHost = formatAppShareUrlDisplay(shareUrl);
+    if (el.appShareHostLabel) {
+      el.appShareHostLabel.textContent = displayHost;
+    }
+    if (el.appShareLinkBtn) {
+      el.appShareLinkBtn.setAttribute("aria-label", `${displayHost} 주소 링크 공유`);
+    }
+    if (el.appShareQrImg) {
+      const nextSrc = qrCodeImageUrl(shareUrl);
+      if (el.appShareQrImg.getAttribute("src") !== nextSrc) {
+        el.appShareQrImg.src = nextSrc;
+      }
+    }
+    setAppShareStatus("");
+    el.appShareModal.hidden = false;
+  }
+
+  function closeAppShareModal() {
+    if (!el.appShareModal) return;
+    el.appShareModal.hidden = true;
+  }
+
+  async function shareAppPublicLink() {
+    const url = getAppPublicShareUrl();
+    const title = "받아첩 — 소리 내어 말하면, 바로 정리되는 메모";
+    const text = "별도 설치 없이 말만 하면 실시간으로 받아쓰고 정리해 주는 무료 음성 메모장입니다.";
+    setAppShareStatus("");
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text, url });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      setAppShareStatus("앱 주소 링크를 복사했습니다. 카톡 등에 붙여 넣으세요.");
+    } catch (_) {
+      setAppShareStatus("주소 복사에 실패했습니다. 주소를 길게 눌러 직접 복사해 주세요.");
+    }
   }
 
   function detectAndShowBrowserBanner() {
@@ -2082,7 +2191,30 @@
       if (e.key === "Escape" && el.envGuideModal && !el.envGuideModal.hidden) {
         closeEnvGuideModal();
       }
+      if (e.key === "Escape" && el.appShareModal && !el.appShareModal.hidden) {
+        closeAppShareModal();
+      }
     });
+
+    if (el.appShareOpenBtn) {
+      el.appShareOpenBtn.addEventListener("click", openAppShareModal);
+    }
+    if (el.appShareCloseBtn) {
+      el.appShareCloseBtn.addEventListener("click", closeAppShareModal);
+    }
+    if (el.appShareOkBtn) {
+      el.appShareOkBtn.addEventListener("click", closeAppShareModal);
+    }
+    if (el.appShareLinkBtn) {
+      el.appShareLinkBtn.addEventListener("click", () => {
+        void shareAppPublicLink();
+      });
+    }
+    if (el.appShareModal) {
+      el.appShareModal.addEventListener("click", (e) => {
+        if (e.target === el.appShareModal) closeAppShareModal();
+      });
+    }
 
     window.addEventListener("online", updateNetworkBadge);
     window.addEventListener("offline", updateNetworkBadge);
