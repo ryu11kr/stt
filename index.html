@@ -183,6 +183,17 @@
                   class="transcript-textarea"
                 ></textarea>
 
+                <!-- Speech Confidence / Alternatives Bar -->
+                <div id="speech-alt-bar" class="speech-alt-bar" hidden aria-label="음성 인식 후보 선택">
+                  <div class="speech-alt-row">
+                    <span id="speech-alt-badge" class="speech-alt-badge">인식 후보</span>
+                    <div id="speech-alt-chips" class="speech-alt-chips"></div>
+                    <button id="speech-alt-dismiss-btn" type="button" class="btn-icon-subtle speech-alt-close" aria-label="후보 닫기">
+                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">close</span>
+                    </button>
+                  </div>
+                </div>
+
                 <!-- Voice Command Helper Bar -->
                 <div id="voice-cmd-bar" class="voice-cmd-bar" aria-label="음성 명령어">
                   <div class="voice-cmd-row">
@@ -216,6 +227,19 @@
                       <span class="material-symbols-outlined icon-lg icon-filled" aria-hidden="true">mic</span>
                       <span>받아쓰기 시작</span>
                     </button>
+                    <div class="inline-autosave-wrap">
+                      <span class="label-sm muted">자동저장</span>
+                      <button
+                        id="pad-autosave-toggle"
+                        type="button"
+                        role="switch"
+                        aria-checked="false"
+                        aria-label="녹음 종료 시 자동 저장"
+                        class="toggle-switch toggle-switch-sm"
+                      >
+                        <span class="toggle-knob"></span>
+                      </button>
+                    </div>
                   </div>
 
                   <div id="active-actions" class="pad-actions" hidden>
@@ -502,6 +526,23 @@
           <div class="prefs-list">
             <div class="pref-row">
               <div>
+                <p class="title-md">녹음 종료 시 자동 저장</p>
+                <p class="body-md muted">켜면 정지 시 바로 저장하고, 끄면 제목 입력 팝업을 띄웁니다.</p>
+              </div>
+              <button
+                id="pref-autosave-toggle"
+                type="button"
+                role="switch"
+                aria-checked="false"
+                aria-label="녹음 종료 시 자동 저장"
+                class="toggle-switch"
+              >
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+
+            <div class="pref-row">
+              <div>
                 <p class="title-md">녹음 중 화면 꺼짐 방지</p>
                 <p id="wakelock-desc" class="body-md muted">받아쓰기가 진행되는 동안 기기 화면이 자동으로 꺼지지 않도록 유지합니다.</p>
               </div>
@@ -563,6 +604,39 @@
               <div id="voice-cmd-groups" class="voice-cmd-groups"></div>
             </div>
           </div>
+        </section>
+
+        <!-- Custom Word Replacement Dictionary -->
+        <section aria-labelledby="replacements-heading" class="card settings-card">
+          <div class="section-head-stack">
+            <h2 id="replacements-heading" class="headline-md">단어 자동 교정 사전</h2>
+            <p class="body-md muted">
+              자주 잘못 인식되는 단어를 등록해 두면 받아쓰기 확정 시 자동으로 바른 단어로 교정합니다.
+            </p>
+          </div>
+
+          <form id="replacement-add-form" class="replacement-add-form">
+            <input
+              id="replacement-from-input"
+              type="text"
+              maxlength="40"
+              placeholder="오인식 단어 (예: 바다첩)"
+              aria-label="오인식 단어"
+              class="input-pill"
+            />
+            <span class="label-md muted replacement-arrow" aria-hidden="true">→</span>
+            <input
+              id="replacement-to-input"
+              type="text"
+              maxlength="40"
+              placeholder="바꿀 단어 (예: 받아첩)"
+              aria-label="바꿀 단어"
+              class="input-pill"
+            />
+            <button type="submit" class="btn-primary shrink-0">추가</button>
+          </form>
+
+          <div id="replacement-list" class="replacement-list"></div>
         </section>
 
         <!-- PWA Install Guide Section -->
@@ -854,6 +928,27 @@
         </div>
       </div>
 
+      <!-- Auto-Save ON Notice Modal -->
+      <div id="autosave-notice-modal" class="update-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="autosave-notice-title">
+        <div class="update-modal-card">
+          <div class="update-modal-head">
+            <span class="update-modal-badge" aria-hidden="true">
+              <span class="material-symbols-outlined icon-md">info</span>
+            </span>
+            <div>
+              <h3 id="autosave-notice-title" class="headline-md">자동저장 안내</h3>
+              <p class="label-sm muted">받아쓰기 종료 시 바로 저장</p>
+            </div>
+          </div>
+          <p class="body-md muted">
+            자동저장이 켜져 있을 때는 받아쓰기 종료 시 별도 제목 입력 창 없이 <strong>첫 줄이 메모 제목</strong>으로 자동 저장됩니다.
+          </p>
+          <button id="autosave-notice-ok-btn" type="button" class="btn-primary full-width">
+            확인
+          </button>
+        </div>
+      </div>
+
       <!-- First-Time / Reopenable Device Environment Guide Modal -->
       <div id="env-guide-modal" class="env-guide-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="env-guide-title">
         <div class="env-guide-card">
@@ -954,6 +1049,7 @@
     </div>
 
     <script src="./js/app-updater.js"></script>
+    <script src="./js/text-corrector.js"></script>
     <script src="./js/cloud-sync.js"></script>
     <script src="./js/app.js"></script>
   </body>

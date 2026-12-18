@@ -111,6 +111,12 @@ body {
   overflow-x: clip;
 }
 
+html.modal-open,
+html.modal-open body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 button,
 input,
 textarea {
@@ -1314,6 +1320,141 @@ a:focus-visible {
   background: var(--on-primary);
 }
 
+.inline-autosave-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding-left: 4px;
+}
+
+.toggle-switch-sm {
+  width: 40px;
+  height: 24px;
+  padding: 3px;
+}
+
+.toggle-switch-sm .toggle-knob {
+  width: 18px;
+  height: 18px;
+}
+
+/* Speech Alternatives & Confidence Bar */
+.speech-alt-bar {
+  border-radius: var(--radius-sm);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+  padding: 6px 10px;
+}
+
+.speech-alt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.speech-alt-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: var(--surface-container);
+  color: var(--on-surface-variant);
+  flex-shrink: 0;
+}
+
+.speech-alt-badge.is-low {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+
+.speech-alt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.speech-alt-chip {
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  background: var(--surface-lowest);
+  border: 1px solid var(--outline-variant);
+  color: var(--on-surface);
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+
+.speech-alt-chip:hover {
+  background: var(--surface-container);
+  border-color: var(--primary);
+}
+
+.speech-alt-chip.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+.speech-alt-close {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+/* Custom Word Replacement Dictionary */
+.replacement-add-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gutter-xs);
+}
+
+.replacement-add-form .input-pill {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.replacement-arrow {
+  flex-shrink: 0;
+}
+
+.replacement-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gutter-xs);
+}
+
+.replacement-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-full);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+  font-size: 13px;
+}
+
+.replacement-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  color: var(--on-surface-variant);
+}
+
+.replacement-chip-remove:hover {
+  background: var(--surface-container);
+  color: var(--on-surface);
+}
+
 .voice-cmd-editor {
   padding-top: var(--gutter-md);
   display: flex;
@@ -1467,6 +1608,7 @@ a:focus-visible {
   justify-content: center;
   padding: max(12px, env(safe-area-inset-top)) var(--page-margin) var(--gutter-md);
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-sizing: border-box;
 }
 
@@ -1475,6 +1617,7 @@ a:focus-visible {
   max-width: 420px;
   max-height: calc(100% - 8px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: var(--radius-md);
   background: var(--surface-lowest);
   border: 1px solid var(--outline-variant);
@@ -1514,11 +1657,15 @@ a:focus-visible {
   align-items: center;
   justify-content: center;
   padding: var(--page-margin);
+  overscroll-behavior: contain;
+  touch-action: none;
 }
 
 .update-modal-card {
   width: 100%;
   max-width: 360px;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   border-radius: var(--radius-md);
   background: var(--surface-lowest);
   border: 1px solid var(--outline-variant);
@@ -1557,6 +1704,8 @@ a:focus-visible {
   align-items: center;
   justify-content: center;
   padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+  touch-action: none;
 }
 
 .env-guide-card {
@@ -1564,6 +1713,8 @@ a:focus-visible {
   max-width: 390px;
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
   box-sizing: border-box;
   border-radius: var(--radius-md);

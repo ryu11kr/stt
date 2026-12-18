@@ -12,6 +12,7 @@ const APP_SHELL = [
   "./terms.html",
   "./css/styles.css",
   "./js/app-updater.js",
+  "./js/text-corrector.js",
   "./js/app.js",
   "./js/cloud-sync.js",
   "./version.json",

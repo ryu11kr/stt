@@ -105,6 +105,7 @@
   function loadPrefs() {
     const parsed = loadJSON(STORAGE_KEYS.prefs, null);
     return {
+      autoSave: parsed && typeof parsed.autoSave === "boolean" ? parsed.autoSave : false,
       wakeLock: parsed && typeof parsed.wakeLock === "boolean" ? parsed.wakeLock : true,
       darkMode: parsed && typeof parsed.darkMode === "boolean" ? parsed.darkMode : false,
     };
@@ -123,6 +124,8 @@
     categories: loadCategories(),
     voiceCommands: loadVoiceCommands(),
     prefs: loadPrefs(),
+    replacements: window.BadacheopTextCorrector ? window.BadacheopTextCorrector.loadReplacements() : [],
+    lastSpeechSegment: null,
     deletedNoteIds: loadJSON(STORAGE_KEYS.deletedNoteIds, []),
     recordCategory: "",
     filterCategory: "전체",
@@ -185,6 +188,10 @@
     padCatSettingsLink: document.getElementById("pad-cat-settings-link"),
     speechNotice: document.getElementById("speech-notice"),
     transcriptInput: document.getElementById("live-transcript-input"),
+    speechAltBar: document.getElementById("speech-alt-bar"),
+    speechAltBadge: document.getElementById("speech-alt-badge"),
+    speechAltChips: document.getElementById("speech-alt-chips"),
+    speechAltDismissBtn: document.getElementById("speech-alt-dismiss-btn"),
     voiceCmdBar: document.getElementById("voice-cmd-bar"),
     toggleAllCmdsBtn: document.getElementById("toggle-all-cmds-btn"),
     allCmdsDrawer: document.getElementById("all-voice-cmds-drawer"),
@@ -195,6 +202,7 @@
     activeActions: document.getElementById("active-actions"),
     manualSaveBtn: document.getElementById("manual-save-btn"),
     startDictationBtn: document.getElementById("start-dictation-btn"),
+    padAutosaveToggle: document.getElementById("pad-autosave-toggle"),
     cancelDictationBtn: document.getElementById("cancel-dictation-btn"),
     pauseDictationBtn: document.getElementById("pause-dictation-btn"),
     pauseBtnIcon: document.getElementById("pause-btn-icon"),
@@ -260,6 +268,7 @@
     newCatInput: document.getElementById("new-cat-input"),
     catChipList: document.getElementById("cat-chip-list"),
     resetCatsBtn: document.getElementById("reset-cats-btn"),
+    prefAutosaveToggle: document.getElementById("pref-autosave-toggle"),
     prefWakelockToggle: document.getElementById("pref-wakelock-toggle"),
     wakelockDesc: document.getElementById("wakelock-desc"),
     prefDarkmodeToggle: document.getElementById("pref-darkmode-toggle"),
@@ -268,6 +277,10 @@
     voiceCmdGroups: document.getElementById("voice-cmd-groups"),
     voiceCmdSavedMsg: document.getElementById("voice-cmd-saved-msg"),
     resetVoiceCmdsBtn: document.getElementById("reset-voice-cmds-btn"),
+    replacementAddForm: document.getElementById("replacement-add-form"),
+    replacementFromInput: document.getElementById("replacement-from-input"),
+    replacementToInput: document.getElementById("replacement-to-input"),
+    replacementList: document.getElementById("replacement-list"),
     pwaInstallBtn: document.getElementById("pwa-install-btn"),
     pwaInstallGuide: document.getElementById("pwa-install-guide"),
     localResetPromptBtn: document.getElementById("local-reset-prompt-btn"),
@@ -293,6 +306,8 @@
     envGuideStatusPill: document.getElementById("env-guide-status-pill"),
     envGuidePrimaryMsg: document.getElementById("env-guide-primary-msg"),
     envGuideActionBtn: document.getElementById("env-guide-action-btn"),
+    autosaveNoticeModal: document.getElementById("autosave-notice-modal"),
+    autosaveNoticeOkBtn: document.getElementById("autosave-notice-ok-btn"),
 
     // App Share Modal (QR Code & Public Link)
     appShareOpenBtn: document.getElementById("app-share-open-btn"),
@@ -537,15 +552,41 @@
     }
   }
 
+  function syncModalScrollLock() {
+    const hasOpenModal = [
+      el.envGuideModal,
+      el.appShareModal,
+      el.saveNoteModal,
+      el.autosaveNoticeModal,
+    ].some((modal) => modal && !modal.hidden);
+    if (el.html) {
+      el.html.classList.toggle("modal-open", hasOpenModal);
+    }
+  }
+
+  function openAutosaveNoticeModal() {
+    if (!el.autosaveNoticeModal) return;
+    el.autosaveNoticeModal.hidden = false;
+    syncModalScrollLock();
+  }
+
+  function closeAutosaveNoticeModal() {
+    if (!el.autosaveNoticeModal) return;
+    el.autosaveNoticeModal.hidden = true;
+    syncModalScrollLock();
+  }
+
   function openEnvGuideModal() {
     if (!el.envGuideModal) return;
     renderEnvGuideModal();
     el.envGuideModal.hidden = false;
+    syncModalScrollLock();
   }
 
   function closeEnvGuideModal() {
     if (!el.envGuideModal) return;
     el.envGuideModal.hidden = true;
+    syncModalScrollLock();
     try {
       localStorage.setItem(ENV_GUIDE_SEEN_KEY, "1");
     } catch (_) {}
@@ -608,11 +649,13 @@
     }
     setAppShareStatus("");
     el.appShareModal.hidden = false;
+    syncModalScrollLock();
   }
 
   function closeAppShareModal() {
     if (!el.appShareModal) return;
     el.appShareModal.hidden = true;
+    syncModalScrollLock();
   }
 
   async function shareAppPublicLink() {
@@ -1185,6 +1228,7 @@
     rec.lang = "ko-KR";
     rec.continuous = true;
     rec.interimResults = true;
+    rec.maxAlternatives = 3;
 
     rec.onresult = (event) => {
       let interim = "";
@@ -1198,7 +1242,7 @@
           continue;
         }
         if (res.isFinal) {
-          commitFinalPiece(piece);
+          commitFinalPiece(piece, res);
         } else {
           interim += piece;
         }
@@ -1298,10 +1342,80 @@
     return out;
   }
 
-  /** 확정된 문장 한 조각을 메모장에 반영 (음성 명령 포함) */
-  function commitFinalPiece(piece) {
+  function formatSegmentText(rawPiece) {
+    const formatted = applyInlineFormatCommands(rawPiece).replace(/^[ \t]+|[ \t]+$/g, "");
+    if (!formatted) return "";
+    if (window.BadacheopTextCorrector) {
+      return window.BadacheopTextCorrector.applyReplacements(formatted, state.replacements);
+    }
+    return formatted;
+  }
+
+  function clearSpeechAltBar() {
+    state.lastSpeechSegment = null;
+    if (el.speechAltBar) el.speechAltBar.hidden = true;
+    if (el.speechAltChips) el.speechAltChips.innerHTML = "";
+  }
+
+  function applySpeechAlternative(chosenText) {
+    const seg = state.lastSpeechSegment;
+    if (!seg || !chosenText || seg.currentText === chosenText) return;
+    const full = state.dictation.committedText || "";
+    const before = full.slice(0, seg.startIndex);
+    const currentSlice = full.slice(seg.startIndex, seg.startIndex + seg.currentText.length);
+    if (currentSlice !== seg.currentText) {
+      clearSpeechAltBar();
+      return;
+    }
+    const after = full.slice(seg.startIndex + seg.currentText.length);
+    state.dictation.committedText = before + chosenText + after;
+    seg.currentText = chosenText;
+    if (el.transcriptInput) {
+      el.transcriptInput.value =
+        state.dictation.committedText +
+        (state.dictation.interimText
+          ? (state.dictation.committedText && !/[\s\n]$/.test(state.dictation.committedText) ? " " : "") +
+            state.dictation.interimText
+          : "");
+    }
+    updateManualSaveVisibility();
+    renderSpeechAltBar();
+  }
+
+  function renderSpeechAltBar() {
+    if (!el.speechAltBar || !el.speechAltChips) return;
+    const seg = state.lastSpeechSegment;
+    if (!seg) {
+      el.speechAltBar.hidden = true;
+      el.speechAltChips.innerHTML = "";
+      return;
+    }
+
+    if (el.speechAltBadge) {
+      el.speechAltBadge.textContent = seg.lowConfidence ? "정확도 낮음" : "다른 후보";
+      el.speechAltBadge.classList.toggle("is-low", Boolean(seg.lowConfidence));
+    }
+
+    el.speechAltChips.innerHTML = "";
+    seg.options.forEach((opt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const active = opt === seg.currentText;
+      btn.className = "speech-alt-chip" + (active ? " is-active" : "");
+      btn.textContent = opt;
+      btn.setAttribute("aria-pressed", String(active));
+      btn.addEventListener("click", () => applySpeechAlternative(opt));
+      el.speechAltChips.appendChild(btn);
+    });
+
+    el.speechAltBar.hidden = false;
+  }
+
+  /** 확정된 문장 한 조각을 메모장에 반영 (음성 명령 · 사용자 사전 · 인식 후보 포함) */
+  function commitFinalPiece(piece, speechResult) {
     const cmd = matchVoiceCommand(piece);
     if (cmd) {
+      clearSpeechAltBar();
       if (cmd.prefix) {
         const formattedPrefix = applyInlineFormatCommands(cmd.prefix);
         const sep =
@@ -1316,8 +1430,7 @@
       executeVoiceAction(cmd.action);
       return true;
     }
-    const formatted = applyInlineFormatCommands(piece);
-    const cleaned = formatted.replace(/^[ \t]+|[ \t]+$/g, "");
+    const cleaned = formatSegmentText(piece);
     if (cleaned) {
       const sep =
         state.dictation.committedText &&
@@ -1325,7 +1438,32 @@
         !/^\n/.test(cleaned)
           ? " "
           : "";
+      const startIndex = state.dictation.committedText.length + sep.length;
       state.dictation.committedText += sep + cleaned;
+
+      const altInfo =
+        speechResult && window.BadacheopTextCorrector
+          ? window.BadacheopTextCorrector.extractSpeechAlternatives(speechResult, formatSegmentText)
+          : null;
+      if (altInfo) {
+        const opts = [cleaned];
+        altInfo.alternatives.forEach((a) => {
+          if (a && !opts.includes(a)) opts.push(a);
+        });
+        if (altInfo.lowConfidence || opts.length > 1) {
+          state.lastSpeechSegment = {
+            startIndex,
+            currentText: cleaned,
+            lowConfidence: altInfo.lowConfidence,
+            options: opts,
+          };
+          renderSpeechAltBar();
+        } else {
+          clearSpeechAltBar();
+        }
+      } else {
+        clearSpeechAltBar();
+      }
     }
     return false;
   }
@@ -1394,6 +1532,7 @@
     d.interimText = "";
     d.elapsedSec = 0;
     d.status = "recording";
+    clearSpeechAltBar();
     setSpeechNotice("");
     updateDictationUI();
     startTimer();
@@ -1438,6 +1577,7 @@
     d.interimText = "";
     d.elapsedSec = 0;
     el.transcriptInput.value = "";
+    clearSpeechAltBar();
     setSpeechNotice("");
     updateDictationUI();
   }
@@ -1470,6 +1610,7 @@
     el.transcriptInput.value = "";
     state.dictation.committedText = "";
     state.dictation.interimText = "";
+    clearSpeechAltBar();
     updateManualSaveVisibility();
     renderRecordCategories();
     renderNotesList();
@@ -1527,6 +1668,7 @@
     }
     renderSaveModalCategories();
     el.saveNoteModal.hidden = false;
+    syncModalScrollLock();
     syncSaveModalViewport();
 
     if (el.saveNoteTitleInput) {
@@ -1543,6 +1685,7 @@
     el.saveNoteModal.hidden = true;
     el.saveNoteModal.style.top = "";
     el.saveNoteModal.style.height = "";
+    syncModalScrollLock();
   }
 
   function stopAndSaveDictation() {
@@ -1557,15 +1700,39 @@
     updateDictationUI();
 
     if (el.transcriptInput.value.trim().length > 0) {
-      openSaveNoteModal(duration);
+      if (state.prefs.autoSave) {
+        saveCurrentPadNote(duration);
+      } else {
+        openSaveNoteModal(duration);
+      }
     } else {
       showToast(el.saveToast, el.saveToastText, "저장할 텍스트가 없습니다.");
+    }
+  }
+
+  function renderAutoSaveToggles() {
+    const enabled = Boolean(state.prefs.autoSave);
+    [el.padAutosaveToggle, el.prefAutosaveToggle].forEach((btn) => {
+      if (!btn) return;
+      btn.classList.toggle("is-on", enabled);
+      btn.setAttribute("aria-checked", String(enabled));
+    });
+  }
+
+  function toggleAutoSave() {
+    state.prefs.autoSave = !state.prefs.autoSave;
+    saveJSON(STORAGE_KEYS.prefs, state.prefs);
+    renderAutoSaveToggles();
+    if (state.prefs.autoSave) {
+      openAutosaveNoticeModal();
     }
   }
 
   /* ---------- Settings Rendering & Handlers ---------- */
   function renderSettings() {
     el.backupStats.textContent = `저장된 메모 ${state.notes.length}건 · 카테고리 ${state.categories.length}개`;
+
+    renderAutoSaveToggles();
 
     el.prefWakelockToggle.classList.toggle("is-on", state.prefs.wakeLock);
     el.prefWakelockToggle.setAttribute("aria-checked", String(state.prefs.wakeLock));
@@ -1583,6 +1750,40 @@
 
     renderSettingsCategories();
     renderVoiceCmdGroups();
+    renderReplacementsList();
+  }
+
+  function renderReplacementsList() {
+    if (!el.replacementList) return;
+    el.replacementList.innerHTML = "";
+    if (!Array.isArray(state.replacements) || state.replacements.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "body-sm muted";
+      empty.textContent = "등록된 교정 단어가 없습니다.";
+      el.replacementList.appendChild(empty);
+      return;
+    }
+    state.replacements.forEach((rule) => {
+      const chip = document.createElement("span");
+      chip.className = "replacement-chip";
+      const label = document.createElement("span");
+      label.textContent = `${rule.from} → ${rule.to}`;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "replacement-chip-remove";
+      del.setAttribute("aria-label", `${rule.from} 교정 규칙 삭제`);
+      del.innerHTML = '<span class="material-symbols-outlined icon-xs" aria-hidden="true">close</span>';
+      del.addEventListener("click", () => {
+        state.replacements = state.replacements.filter((r) => r.id !== rule.id);
+        if (window.BadacheopTextCorrector) {
+          window.BadacheopTextCorrector.saveReplacements(state.replacements);
+        }
+        renderReplacementsList();
+      });
+      chip.appendChild(label);
+      chip.appendChild(del);
+      el.replacementList.appendChild(chip);
+    });
   }
 
   function renderSettingsCategories() {
@@ -1741,8 +1942,12 @@
     // Dictation pad
     el.transcriptInput.addEventListener("input", () => {
       state.dictation.committedText = el.transcriptInput.value;
+      clearSpeechAltBar();
       updateManualSaveVisibility();
     });
+    if (el.speechAltDismissBtn) {
+      el.speechAltDismissBtn.addEventListener("click", clearSpeechAltBar);
+    }
 
     el.startDictationBtn.addEventListener("click", startDictation);
     el.pauseDictationBtn.addEventListener("click", () => {
@@ -1970,6 +2175,51 @@
       renderSettings();
     });
 
+    if (el.replacementAddForm) {
+      el.replacementAddForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const from = el.replacementFromInput ? el.replacementFromInput.value.trim() : "";
+        const to = el.replacementToInput ? el.replacementToInput.value.trim() : "";
+        if (!from || !to || from === to) return;
+        const existing = state.replacements.find((r) => r.from === from);
+        if (existing) {
+          existing.to = to;
+        } else {
+          state.replacements.unshift({
+            id: "rep-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+            from,
+            to,
+          });
+        }
+        if (window.BadacheopTextCorrector) {
+          window.BadacheopTextCorrector.saveReplacements(state.replacements);
+        }
+        if (el.replacementFromInput) el.replacementFromInput.value = "";
+        if (el.replacementToInput) el.replacementToInput.value = "";
+        renderReplacementsList();
+      });
+    }
+
+    if (el.padAutosaveToggle) {
+      el.padAutosaveToggle.addEventListener("click", toggleAutoSave);
+    }
+    if (el.prefAutosaveToggle) {
+      el.prefAutosaveToggle.addEventListener("click", toggleAutoSave);
+    }
+    if (el.autosaveNoticeOkBtn) {
+      el.autosaveNoticeOkBtn.addEventListener("click", closeAutosaveNoticeModal);
+    }
+    if (el.autosaveNoticeModal) {
+      el.autosaveNoticeModal.addEventListener("click", (e) => {
+        if (e.target === el.autosaveNoticeModal) closeAutosaveNoticeModal();
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && el.autosaveNoticeModal && !el.autosaveNoticeModal.hidden) {
+        closeAutosaveNoticeModal();
+      }
+    });
+
     el.prefWakelockToggle.addEventListener("click", () => {
       state.prefs.wakeLock = !state.prefs.wakeLock;
       saveJSON(STORAGE_KEYS.prefs, state.prefs);
@@ -2093,7 +2343,14 @@
         state.selectedNoteId = null;
         state.modalNoteId = null;
         state.voiceCommands = Object.assign({}, DEFAULT_VOICE_COMMANDS);
-        state.prefs = { wakeLock: true, darkMode: false };
+        state.prefs = { autoSave: false, wakeLock: true, darkMode: false };
+        state.replacements = [];
+        if (window.BadacheopTextCorrector) {
+          try {
+            localStorage.removeItem(window.BadacheopTextCorrector.STORAGE_KEY);
+          } catch (_) {}
+        }
+        clearSpeechAltBar();
 
         el.transcriptInput.value = "";
         if (el.mobileSearchInput) el.mobileSearchInput.value = "";
@@ -2495,6 +2752,7 @@
     renderRecordCategories();
     renderFilterChips();
     renderVoiceCommandBar();
+    renderAutoSaveToggles();
     updateDictationUI();
     renderNotesList();
     renderDesktopEditor();

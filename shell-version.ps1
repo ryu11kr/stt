@@ -1,4 +1,16 @@
-﻿function Get-PwaCachePrefix {
+$sharedScript = Join-Path $PSScriptRoot "..\Sync-ShellVersion.ps1"
+if (Test-Path $sharedScript -PathType Leaf) {
+  . $sharedScript
+  return
+}
+
+$sharedScript = Join-Path $PSScriptRoot "..\Sync-ShellVersion.ps1"
+if (Test-Path $sharedScript -PathType Leaf) {
+  . $sharedScript
+  return
+}
+
+function Get-PwaCachePrefix {
   param([string] $Root)
 
   $configPath = Join-Path $Root "pwa.config.json"
@@ -70,17 +82,40 @@ function Sync-ShellVersion {
 
   $state = [ordered]@{ build = 1; fingerprint = "" }
   if (Test-Path $statePath -PathType Leaf) {
-    $state = Get-Content $statePath -Raw | ConvertFrom-Json
+    try {
+      $state = Get-Content $statePath -Raw | ConvertFrom-Json
+    } catch {}
   }
 
+  $versionBuild = 0
+  if (Test-Path $versionPath -PathType Leaf) {
+    try {
+      $verObj = Get-Content $versionPath -Raw | ConvertFrom-Json
+      if ($verObj -and $verObj.build) { $versionBuild = [int]$verObj.build }
+    } catch {}
+  }
+
+  $baseBuild = [Math]::Max([int]$state.build, $versionBuild)
+
   if ($fingerprint -eq $state.fingerprint) {
+    if ($versionBuild -lt $baseBuild) {
+      $version = [ordered]@{
+        build = $baseBuild
+        cacheName = "$prefix-$baseBuild"
+        label = "빌드 $baseBuild"
+        updatedAt = (Get-Date).ToUniversalTime().ToString("o")
+      }
+      $utf8 = New-Object Text.UTF8Encoding $false
+      [IO.File]::WriteAllText($versionPath, ($version | ConvertTo-Json -Compress), $utf8)
+      return $baseBuild
+    }
     return $null
   }
 
-  if ([string]::IsNullOrEmpty($state.fingerprint)) {
+  if ([string]::IsNullOrEmpty($state.fingerprint) -and $versionBuild -le 0) {
     $build = 1
   } else {
-    $build = [int]$state.build + 1
+    $build = $baseBuild + 1
   }
 
   $newState = @{
