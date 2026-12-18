@@ -125,7 +125,6 @@
     voiceCommands: loadVoiceCommands(),
     prefs: loadPrefs(),
     replacements: window.BadacheopTextCorrector ? window.BadacheopTextCorrector.loadReplacements() : [],
-    lastSpeechSegment: null,
     deletedNoteIds: loadJSON(STORAGE_KEYS.deletedNoteIds, []),
     recordCategory: "",
     filterCategory: "전체",
@@ -188,10 +187,6 @@
     padCatSettingsLink: document.getElementById("pad-cat-settings-link"),
     speechNotice: document.getElementById("speech-notice"),
     transcriptInput: document.getElementById("live-transcript-input"),
-    speechAltBar: document.getElementById("speech-alt-bar"),
-    speechAltBadge: document.getElementById("speech-alt-badge"),
-    speechAltChips: document.getElementById("speech-alt-chips"),
-    speechAltDismissBtn: document.getElementById("speech-alt-dismiss-btn"),
     voiceCmdBar: document.getElementById("voice-cmd-bar"),
     toggleAllCmdsBtn: document.getElementById("toggle-all-cmds-btn"),
     allCmdsDrawer: document.getElementById("all-voice-cmds-drawer"),
@@ -1228,7 +1223,6 @@
     rec.lang = "ko-KR";
     rec.continuous = true;
     rec.interimResults = true;
-    rec.maxAlternatives = 3;
 
     rec.onresult = (event) => {
       let interim = "";
@@ -1242,7 +1236,7 @@
           continue;
         }
         if (res.isFinal) {
-          commitFinalPiece(piece, res);
+          commitFinalPiece(piece);
         } else {
           interim += piece;
         }
@@ -1346,76 +1340,15 @@
     const formatted = applyInlineFormatCommands(rawPiece).replace(/^[ \t]+|[ \t]+$/g, "");
     if (!formatted) return "";
     if (window.BadacheopTextCorrector) {
-      return window.BadacheopTextCorrector.applyReplacements(formatted, state.replacements);
+      return window.BadacheopTextCorrector.correctText(formatted, state.replacements);
     }
     return formatted;
   }
 
-  function clearSpeechAltBar() {
-    state.lastSpeechSegment = null;
-    if (el.speechAltBar) el.speechAltBar.hidden = true;
-    if (el.speechAltChips) el.speechAltChips.innerHTML = "";
-  }
-
-  function applySpeechAlternative(chosenText) {
-    const seg = state.lastSpeechSegment;
-    if (!seg || !chosenText || seg.currentText === chosenText) return;
-    const full = state.dictation.committedText || "";
-    const before = full.slice(0, seg.startIndex);
-    const currentSlice = full.slice(seg.startIndex, seg.startIndex + seg.currentText.length);
-    if (currentSlice !== seg.currentText) {
-      clearSpeechAltBar();
-      return;
-    }
-    const after = full.slice(seg.startIndex + seg.currentText.length);
-    state.dictation.committedText = before + chosenText + after;
-    seg.currentText = chosenText;
-    if (el.transcriptInput) {
-      el.transcriptInput.value =
-        state.dictation.committedText +
-        (state.dictation.interimText
-          ? (state.dictation.committedText && !/[\s\n]$/.test(state.dictation.committedText) ? " " : "") +
-            state.dictation.interimText
-          : "");
-    }
-    updateManualSaveVisibility();
-    renderSpeechAltBar();
-  }
-
-  function renderSpeechAltBar() {
-    if (!el.speechAltBar || !el.speechAltChips) return;
-    const seg = state.lastSpeechSegment;
-    if (!seg) {
-      el.speechAltBar.hidden = true;
-      el.speechAltChips.innerHTML = "";
-      return;
-    }
-
-    if (el.speechAltBadge) {
-      el.speechAltBadge.textContent = seg.lowConfidence ? "정확도 낮음" : "다른 후보";
-      el.speechAltBadge.classList.toggle("is-low", Boolean(seg.lowConfidence));
-    }
-
-    el.speechAltChips.innerHTML = "";
-    seg.options.forEach((opt) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const active = opt === seg.currentText;
-      btn.className = "speech-alt-chip" + (active ? " is-active" : "");
-      btn.textContent = opt;
-      btn.setAttribute("aria-pressed", String(active));
-      btn.addEventListener("click", () => applySpeechAlternative(opt));
-      el.speechAltChips.appendChild(btn);
-    });
-
-    el.speechAltBar.hidden = false;
-  }
-
-  /** 확정된 문장 한 조각을 메모장에 반영 (음성 명령 · 사용자 사전 · 인식 후보 포함) */
-  function commitFinalPiece(piece, speechResult) {
+  /** 확정된 문장 한 조각을 메모장에 반영 (음성 명령 · 사용자 사전 포함) */
+  function commitFinalPiece(piece) {
     const cmd = matchVoiceCommand(piece);
     if (cmd) {
-      clearSpeechAltBar();
       if (cmd.prefix) {
         const formattedPrefix = applyInlineFormatCommands(cmd.prefix);
         const sep =
@@ -1438,32 +1371,7 @@
         !/^\n/.test(cleaned)
           ? " "
           : "";
-      const startIndex = state.dictation.committedText.length + sep.length;
       state.dictation.committedText += sep + cleaned;
-
-      const altInfo =
-        speechResult && window.BadacheopTextCorrector
-          ? window.BadacheopTextCorrector.extractSpeechAlternatives(speechResult, formatSegmentText)
-          : null;
-      if (altInfo) {
-        const opts = [cleaned];
-        altInfo.alternatives.forEach((a) => {
-          if (a && !opts.includes(a)) opts.push(a);
-        });
-        if (altInfo.lowConfidence || opts.length > 1) {
-          state.lastSpeechSegment = {
-            startIndex,
-            currentText: cleaned,
-            lowConfidence: altInfo.lowConfidence,
-            options: opts,
-          };
-          renderSpeechAltBar();
-        } else {
-          clearSpeechAltBar();
-        }
-      } else {
-        clearSpeechAltBar();
-      }
     }
     return false;
   }
@@ -1532,7 +1440,6 @@
     d.interimText = "";
     d.elapsedSec = 0;
     d.status = "recording";
-    clearSpeechAltBar();
     setSpeechNotice("");
     updateDictationUI();
     startTimer();
@@ -1577,7 +1484,6 @@
     d.interimText = "";
     d.elapsedSec = 0;
     el.transcriptInput.value = "";
-    clearSpeechAltBar();
     setSpeechNotice("");
     updateDictationUI();
   }
@@ -1610,7 +1516,6 @@
     el.transcriptInput.value = "";
     state.dictation.committedText = "";
     state.dictation.interimText = "";
-    clearSpeechAltBar();
     updateManualSaveVisibility();
     renderRecordCategories();
     renderNotesList();
@@ -1942,12 +1847,8 @@
     // Dictation pad
     el.transcriptInput.addEventListener("input", () => {
       state.dictation.committedText = el.transcriptInput.value;
-      clearSpeechAltBar();
       updateManualSaveVisibility();
     });
-    if (el.speechAltDismissBtn) {
-      el.speechAltDismissBtn.addEventListener("click", clearSpeechAltBar);
-    }
 
     el.startDictationBtn.addEventListener("click", startDictation);
     el.pauseDictationBtn.addEventListener("click", () => {
@@ -2350,7 +2251,6 @@
             localStorage.removeItem(window.BadacheopTextCorrector.STORAGE_KEY);
           } catch (_) {}
         }
-        clearSpeechAltBar();
 
         el.transcriptInput.value = "";
         if (el.mobileSearchInput) el.mobileSearchInput.value = "";
