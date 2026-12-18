@@ -95,6 +95,10 @@
               <span id="sync-badge-text" class="label-sm">로컬 저장</span>
             </span>
 
+            <button id="env-guide-btn" type="button" class="btn-icon" aria-label="권장 사용 환경 안내" title="권장 사용 환경 안내">
+              <span class="material-symbols-outlined icon-lg" aria-hidden="true">help</span>
+            </button>
+
             <button id="theme-toggle-btn" type="button" class="btn-icon" aria-label="다크 모드 전환" title="화면 테마 전환">
               <span id="theme-toggle-icon" class="material-symbols-outlined icon-lg" aria-hidden="true">dark_mode</span>
             </button>
@@ -840,6 +844,49 @@
             최신 버전의 받아첩이 적용되었습니다. 기기에 저장된 메모와 카테고리·음성 명령 설정은 그대로 유지됩니다.
           </p>
           <button id="update-complete-ok-btn" type="button" class="btn-primary full-width">
+            확인
+          </button>
+        </div>
+      </div>
+
+      <!-- First-Time / Reopenable Device Environment Guide Modal -->
+      <div id="env-guide-modal" class="env-guide-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="env-guide-title">
+        <div class="env-guide-card">
+          <div class="env-guide-head">
+            <div class="env-guide-title-wrap">
+              <span class="env-guide-badge" aria-hidden="true">
+                <span class="material-symbols-outlined icon-md">devices</span>
+              </span>
+              <div>
+                <h3 id="env-guide-title" class="headline-md">권장 사용 환경 안내</h3>
+                <p id="env-guide-device-label" class="label-sm muted">기기 맞춤 안내</p>
+              </div>
+            </div>
+            <button id="env-guide-close-btn" type="button" class="btn-icon-subtle" aria-label="안내 닫기">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">close</span>
+            </button>
+          </div>
+
+          <div id="env-guide-status-box" class="env-guide-status-box">
+            <span id="env-guide-status-pill" class="env-guide-pill">현재 환경</span>
+            <p id="env-guide-primary-msg" class="body-md"></p>
+            <button id="env-guide-action-btn" type="button" class="btn-accent-pill full-width" hidden>
+              실행하기
+            </button>
+          </div>
+
+          <div class="env-guide-summary">
+            <div class="env-guide-summary-row">
+              <span class="label-sm">갤럭시 · 안드로이드</span>
+              <p class="body-sm muted"><strong>Chrome</strong>으로 열어 <strong>앱 설치(PWA)</strong> 시 가장 안정적</p>
+            </div>
+            <div class="env-guide-summary-row">
+              <span class="label-sm">아이폰 · iOS</span>
+              <p class="body-sm muted">앱 설치 없이 <strong>일반 Safari 웹 탭</strong>에서 가장 안정적</p>
+            </div>
+          </div>
+
+          <button id="env-guide-ok-btn" type="button" class="btn-primary full-width">
             확인
           </button>
         </div>

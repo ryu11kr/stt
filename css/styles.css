@@ -418,6 +418,29 @@ a:focus-visible {
   }
 }
 
+@media (max-width: 420px) {
+  .header-inner {
+    padding: var(--gutter-md) 14px;
+  }
+
+  .header-actions {
+    gap: 4px;
+  }
+
+  .header-actions .btn-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .status-pill {
+    padding: 4px 8px;
+  }
+
+  .status-pill .label-sm {
+    font-size: 11px;
+  }
+}
+
 .status-pill.is-offline {
   background: var(--error-container);
   color: var(--on-error-container);
@@ -1522,6 +1545,138 @@ a:focus-visible {
   color: var(--on-secondary-container);
   border: 1px solid var(--secondary);
   flex-shrink: 0;
+}
+
+/* First-Time / Reopenable Device Environment Guide Modal */
+.env-guide-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(27, 28, 25, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+}
+
+.env-guide-card {
+  width: 100%;
+  max-width: 390px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  background: var(--surface-lowest);
+  border: 1px solid var(--outline-variant);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.env-guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.env-guide-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.env-guide-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: var(--surface-variant);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.env-guide-status-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+}
+
+.env-guide-status-box.is-optimal {
+  background: rgba(50, 107, 0, 0.08);
+  border-color: var(--secondary);
+}
+
+.env-guide-status-box.is-warn {
+  background: rgba(186, 90, 26, 0.09);
+  border-color: #c7772e;
+}
+
+html.dark .env-guide-status-box.is-optimal {
+  background: rgba(132, 220, 69, 0.12);
+}
+
+html.dark .env-guide-status-box.is-warn {
+  background: rgba(255, 183, 77, 0.12);
+  border-color: #e09f4c;
+}
+
+.env-guide-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--surface-variant);
+  color: var(--primary);
+}
+
+.env-guide-status-box.is-optimal .env-guide-pill {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+
+.env-guide-status-box.is-warn .env-guide-pill {
+  background: #fde8d0;
+  color: #7c3a00;
+}
+
+html.dark .env-guide-status-box.is-warn .env-guide-pill {
+  background: rgba(255, 183, 77, 0.22);
+  color: #ffd394;
+}
+
+.env-guide-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+}
+
+.env-guide-summary-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.env-guide-summary-row .body-sm {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 /* Google Cloud Sync Card */

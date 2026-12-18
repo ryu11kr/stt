@@ -9,6 +9,8 @@
     prefs: "badacheop_prefs_v1",
   };
 
+  const ENV_GUIDE_SEEN_KEY = "badacheop_env_guide_seen";
+
   const DEFAULT_CATEGORIES = ["아이디어", "개발·업무", "가사·창작", "학습 메모"];
 
   const DEFAULT_VOICE_COMMANDS = {
@@ -281,6 +283,17 @@
     browserEnvActionBtn: document.getElementById("browser-env-action-btn"),
     browserEnvDismissBtn: document.getElementById("browser-env-dismiss-btn"),
 
+    // Device Environment Guide Modal
+    envGuideBtn: document.getElementById("env-guide-btn"),
+    envGuideModal: document.getElementById("env-guide-modal"),
+    envGuideCloseBtn: document.getElementById("env-guide-close-btn"),
+    envGuideOkBtn: document.getElementById("env-guide-ok-btn"),
+    envGuideDeviceLabel: document.getElementById("env-guide-device-label"),
+    envGuideStatusBox: document.getElementById("env-guide-status-box"),
+    envGuideStatusPill: document.getElementById("env-guide-status-pill"),
+    envGuidePrimaryMsg: document.getElementById("env-guide-primary-msg"),
+    envGuideActionBtn: document.getElementById("env-guide-action-btn"),
+
     // Save Title & Category Modal
     saveNoteModal: document.getElementById("save-note-modal"),
     saveNoteForm: document.getElementById("save-note-form"),
@@ -382,19 +395,159 @@
     el.syncBadgeText.textContent = online ? "로컬 저장" : "오프라인";
   }
 
+  function getBrowserEnvInfo() {
+    const ua = navigator.userAgent || "";
+    const isIOS =
+      /iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+    const isSamsung = /SamsungBrowser/i.test(ua);
+    const isInApp =
+      /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line|BAND|BytedanceWebview|TikTok|\bwv\b/i.test(ua);
+    const isOtherChromium = /Edg|OPR|Whale|UCBrowser/i.test(ua);
+    const isRealChrome = /Chrome\//i.test(ua) && !isSamsung && !isInApp && !isOtherChromium;
+    const isStandalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+    return { isIOS, isAndroid, isSamsung, isInApp, isRealChrome, isStandalone };
+  }
+
+  function openInAndroidChrome() {
+    const scheme = window.location.protocol.replace(":", "") || "https";
+    const intentUrl = `intent://${window.location.host}${window.location.pathname}${window.location.search}#Intent;scheme=${scheme};package=com.android.chrome;end`;
+    window.location.href = intentUrl;
+  }
+
+  function copyCurrentUrlWithFeedback(btnEl, defaultLabel) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(window.location.href).catch(() => {});
+    }
+    if (!btnEl) return;
+    btnEl.textContent = "복사 완료";
+    setTimeout(() => {
+      btnEl.textContent = defaultLabel;
+    }, 1800);
+  }
+
+  async function triggerPwaInstallPrompt() {
+    if (!state.deferredInstallPrompt) return false;
+    const promptEvent = state.deferredInstallPrompt;
+    promptEvent.prompt();
+    const choice = await promptEvent.userChoice;
+    state.deferredInstallPrompt = null;
+    if (choice && choice.outcome === "accepted" && el.browserEnvBanner) {
+      el.browserEnvBanner.hidden = true;
+    }
+    return true;
+  }
+
+  function renderEnvGuideModal() {
+    if (!el.envGuideModal || !el.envGuideStatusBox) return;
+    const env = getBrowserEnvInfo();
+
+    el.envGuideStatusBox.classList.remove("is-optimal", "is-warn");
+    if (el.envGuideActionBtn) {
+      el.envGuideActionBtn.hidden = true;
+      el.envGuideActionBtn.onclick = null;
+    }
+
+    let deviceLabel = "PC · 웹 브라우저";
+    let pill = "권장 환경 안내";
+    let statusClass = "";
+    let msg =
+      "PC에서는 Chrome 또는 Edge에서 바로 사용하거나 주소창의 설치 아이콘으로 앱을 설치해 사용할 수 있습니다.";
+    let actionLabel = "";
+    let actionHandler = null;
+
+    if (env.isIOS) {
+      deviceLabel = "아이폰 · iOS 환경";
+      if (env.isInApp) {
+        pill = "Safari 웹 이동 권장";
+        statusClass = "is-warn";
+        msg =
+          "인앱 브라우저에서는 마이크·음성 인식이 제한될 수 있습니다. 아래 버튼으로 주소를 복사해 일반 Safari 웹 탭에서 열어 주세요.";
+        actionLabel = "주소 복사하기";
+        actionHandler = () => copyCurrentUrlWithFeedback(el.envGuideActionBtn, "주소 복사하기");
+      } else if (env.isStandalone) {
+        pill = "Safari 웹 탭 권장";
+        statusClass = "is-warn";
+        msg =
+          "아이폰은 홈 화면에 추가한 앱보다 일반 Safari 웹 탭에서 열 때 음성 인식이 훨씬 안정적입니다. Safari 앱에서 주소로 직접 열어 사용하세요.";
+        actionLabel = "주소 복사하기";
+        actionHandler = () => copyCurrentUrlWithFeedback(el.envGuideActionBtn, "주소 복사하기");
+      } else {
+        pill = "최적 환경 (Safari 웹)";
+        statusClass = "is-optimal";
+        msg =
+          "현재 가장 안정적인 환경입니다! 아이폰에서는 홈 화면에 앱으로 추가하지 않고 지금처럼 Safari 웹 탭(또는 즐겨찾기)으로 사용하는 것이 가장 원활합니다.";
+      }
+    } else if (env.isAndroid) {
+      deviceLabel = "갤럭시 · 안드로이드 환경";
+      if (env.isStandalone) {
+        pill = "최적 환경 (앱 설치 완료)";
+        statusClass = "is-optimal";
+        msg =
+          "Chrome 앱(PWA)으로 설치되어 있어 전체 화면에서 가장 안정적으로 음성 받아쓰기를 사용할 수 있습니다.";
+      } else if (env.isSamsung || env.isInApp) {
+        pill = "Chrome 열기 권장";
+        statusClass = "is-warn";
+        msg =
+          "삼성 인터넷이나 인앱 브라우저에서는 음성 인식이 제한될 수 있습니다. Chrome 브라우저로 연 뒤 앱을 설치해 사용하세요.";
+        actionLabel = "Chrome으로 열기";
+        actionHandler = openInAndroidChrome;
+      } else {
+        pill = "Chrome 앱 설치 권장";
+        msg =
+          "갤럭시·안드로이드에서는 Chrome 브라우저에서 '앱 설치'를 해두면 전체 화면으로 더 빠르고 안정적으로 사용할 수 있습니다.";
+        if (state.deferredInstallPrompt) {
+          actionLabel = "Chrome 앱 설치하기";
+          actionHandler = async () => {
+            await triggerPwaInstallPrompt();
+            renderEnvGuideModal();
+          };
+        }
+      }
+    } else if (state.deferredInstallPrompt) {
+      actionLabel = "앱 설치하기";
+      actionHandler = async () => {
+        await triggerPwaInstallPrompt();
+        renderEnvGuideModal();
+      };
+    }
+
+    if (statusClass) el.envGuideStatusBox.classList.add(statusClass);
+    if (el.envGuideDeviceLabel) el.envGuideDeviceLabel.textContent = deviceLabel;
+    if (el.envGuideStatusPill) el.envGuideStatusPill.textContent = pill;
+    if (el.envGuidePrimaryMsg) el.envGuidePrimaryMsg.textContent = msg;
+    if (el.envGuideActionBtn && actionLabel && actionHandler) {
+      el.envGuideActionBtn.textContent = actionLabel;
+      el.envGuideActionBtn.onclick = actionHandler;
+      el.envGuideActionBtn.hidden = false;
+    }
+  }
+
+  function openEnvGuideModal() {
+    if (!el.envGuideModal) return;
+    renderEnvGuideModal();
+    el.envGuideModal.hidden = false;
+  }
+
+  function closeEnvGuideModal() {
+    if (!el.envGuideModal) return;
+    el.envGuideModal.hidden = true;
+    try {
+      localStorage.setItem(ENV_GUIDE_SEEN_KEY, "1");
+    } catch (_) {}
+  }
+
   function detectAndShowBrowserBanner() {
     if (!el.browserEnvBanner) return;
     try {
       if (sessionStorage.getItem("badacheop_env_dismissed") === "1") return;
     } catch (_) {}
 
-    const ua = navigator.userAgent || "";
-    const isSamsung = /SamsungBrowser/i.test(ua);
-    const isInApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line|BAND|BytedanceWebview|TikTok|\bwv\b/i.test(ua);
+    const { isIOS, isAndroid, isSamsung, isInApp } = getBrowserEnvInfo();
     if (!isSamsung && !isInApp) return;
-
-    const isIOS = /iPhone|iPad|iPod/i.test(ua);
-    const isAndroid = /Android/i.test(ua);
 
     if (isIOS) {
       el.browserEnvMsg.textContent =
@@ -412,18 +565,10 @@
 
     el.browserEnvActionBtn.onclick = () => {
       if (isAndroid && !isIOS) {
-        const scheme = window.location.protocol.replace(":", "") || "https";
-        const intentUrl = `intent://${window.location.host}${window.location.pathname}${window.location.search}#Intent;scheme=${scheme};package=com.android.chrome;end`;
-        window.location.href = intentUrl;
+        openInAndroidChrome();
         return;
       }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(window.location.href).catch(() => {});
-      }
-      el.browserEnvActionBtn.textContent = "복사 완료";
-      setTimeout(() => {
-        el.browserEnvActionBtn.textContent = "주소 복사";
-      }, 1800);
+      copyCurrentUrlWithFeedback(el.browserEnvActionBtn, "주소 복사");
     };
 
     el.browserEnvDismissBtn.onclick = () => {
@@ -1826,6 +1971,7 @@
           Object.keys(STORAGE_KEYS).forEach((k) => {
             localStorage.removeItem(STORAGE_KEYS[k]);
           });
+          localStorage.removeItem(ENV_GUIDE_SEEN_KEY);
         } catch (_) {}
 
         state.notes = [];
@@ -1861,18 +2007,6 @@
       });
     }
 
-    async function triggerPwaInstallPrompt() {
-      if (!state.deferredInstallPrompt) return false;
-      const promptEvent = state.deferredInstallPrompt;
-      promptEvent.prompt();
-      const choice = await promptEvent.userChoice;
-      state.deferredInstallPrompt = null;
-      if (choice && choice.outcome === "accepted" && el.browserEnvBanner) {
-        el.browserEnvBanner.hidden = true;
-      }
-      return true;
-    }
-
     el.pwaInstallBtn.addEventListener("click", async () => {
       const triggered = await triggerPwaInstallPrompt();
       if (triggered) return;
@@ -1882,6 +2016,10 @@
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       state.deferredInstallPrompt = e;
+
+      if (el.envGuideModal && !el.envGuideModal.hidden) {
+        renderEnvGuideModal();
+      }
 
       const ua = navigator.userAgent || "";
       const isSamsungOrOther =
@@ -1924,6 +2062,26 @@
       if (el.browserEnvBanner) el.browserEnvBanner.hidden = true;
       const btnLabel = el.pwaInstallBtn.querySelector("span:last-child");
       if (btnLabel) btnLabel.textContent = "설치 방법 보기";
+    });
+
+    if (el.envGuideBtn) {
+      el.envGuideBtn.addEventListener("click", openEnvGuideModal);
+    }
+    if (el.envGuideCloseBtn) {
+      el.envGuideCloseBtn.addEventListener("click", closeEnvGuideModal);
+    }
+    if (el.envGuideOkBtn) {
+      el.envGuideOkBtn.addEventListener("click", closeEnvGuideModal);
+    }
+    if (el.envGuideModal) {
+      el.envGuideModal.addEventListener("click", (e) => {
+        if (e.target === el.envGuideModal) closeEnvGuideModal();
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && el.envGuideModal && !el.envGuideModal.hidden) {
+        closeEnvGuideModal();
+      }
     });
 
     window.addEventListener("online", updateNetworkBadge);
@@ -2210,6 +2368,12 @@
     renderDesktopEditor();
     bindEvents();
     initCloudSync();
+
+    try {
+      if (localStorage.getItem(ENV_GUIDE_SEEN_KEY) !== "1") {
+        openEnvGuideModal();
+      }
+    } catch (_) {}
   }
 
   initApp();
