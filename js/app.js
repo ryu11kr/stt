@@ -2657,8 +2657,22 @@
       remote.prefs && typeof remote.prefs === "object" ? remote.prefs : {};
     const localPrefsTs = Number(localPrefs.updatedAt || 0) || 0;
     const remotePrefsTs = Number(remotePrefs.updatedAt || 0) || 0;
-    const winningPrefs =
-      remotePrefsTs > localPrefsTs ? remotePrefs : Object.assign({}, remotePrefs, localPrefs);
+    const localPrefsDiffers =
+      localPrefs.autoSave === true ||
+      localPrefs.wakeLock === false ||
+      localPrefs.darkMode === true;
+    const remotePrefsDiffers =
+      remotePrefs.autoSave === true ||
+      remotePrefs.wakeLock === false ||
+      remotePrefs.darkMode === true;
+    let winningPrefs;
+    if (localPrefsTs !== remotePrefsTs) {
+      winningPrefs = localPrefsTs > remotePrefsTs ? localPrefs : remotePrefs;
+    } else if (remotePrefsDiffers && !localPrefsDiffers) {
+      winningPrefs = remotePrefs;
+    } else {
+      winningPrefs = Object.assign({}, remotePrefs, localPrefs);
+    }
     const prefs = {
       autoSave: typeof winningPrefs.autoSave === "boolean" ? winningPrefs.autoSave : false,
       wakeLock: typeof winningPrefs.wakeLock === "boolean" ? winningPrefs.wakeLock : true,
