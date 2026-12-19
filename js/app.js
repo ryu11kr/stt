@@ -6,6 +6,7 @@
     deletedNoteIds: "badacheop_deleted_note_ids_v1",
     deletedReplacementIds: "badacheop_deleted_replacement_ids_v1",
     deletedCategories: "badacheop_deleted_categories_v1",
+    categoriesResetAt: "badacheop_categories_reset_at_v1",
     categories: "badacheop_categories",
     voiceCommands: "badacheop_voice_commands",
     prefs: "badacheop_prefs_v1",
@@ -132,6 +133,7 @@
     deletedNoteIds: loadJSON(STORAGE_KEYS.deletedNoteIds, []),
     deletedReplacementIds: loadJSON(STORAGE_KEYS.deletedReplacementIds, []),
     deletedCategories: loadJSON(STORAGE_KEYS.deletedCategories, []),
+    categoriesResetAt: Number(loadJSON(STORAGE_KEYS.categoriesResetAt, 0)) || 0,
     recordCategory: "",
     filterCategory: "전체",
     searchQuery: "",
@@ -949,11 +951,13 @@
 
     renderEditorCatChips(el.editorCatGroup, note.category, (newCat) => {
       note.category = newCat;
+      note.updatedAt = Date.now();
       el.editorCategory.textContent = newCat;
       saveJSON(STORAGE_KEYS.notes, state.notes);
       renderEditorCatChips(el.editorCatGroup, newCat, arguments.callee);
       renderNotesList();
       showToast(el.editorToast, el.editorToastText, "카테고리가 변경되었습니다.");
+      queueCloudSync();
     });
   }
 
@@ -1539,6 +1543,7 @@
     state.notes.unshift(newNote);
     state.selectedNoteId = newNote.id;
     saveJSON(STORAGE_KEYS.notes, state.notes);
+    queueCloudSync();
 
     el.transcriptInput.value = "";
     state.dictation.committedText = "";
@@ -1955,6 +1960,7 @@
       setDesktopEditorDirty(false);
       renderNotesList();
       showToast(el.editorToast, el.editorToastText, "수정 내용이 기기에 저장되었습니다.");
+      queueCloudSync();
     });
 
     el.copyEditorBtn.addEventListener("click", () => {
@@ -2004,6 +2010,7 @@
       saveJSON(STORAGE_KEYS.notes, state.notes);
       renderNotesList();
       renderDesktopEditor();
+      queueCloudSync();
     });
 
     // Dedicated detail view events + Android/Browser back (popstate)
@@ -2042,6 +2049,7 @@
       renderNotesList();
       renderDesktopEditor();
       showToast(el.modalToast, el.modalToastText, "수정 내용이 기기에 저장되었습니다.");
+      queueCloudSync();
     });
 
     el.copyTranscriptBtn.addEventListener("click", () => {
@@ -2094,6 +2102,7 @@
       closeNoteModal();
       renderNotesList();
       renderDesktopEditor();
+      queueCloudSync();
     });
 
     // Settings events
@@ -2112,8 +2121,10 @@
     el.resetCatsBtn.addEventListener("click", () => {
       state.categories = DEFAULT_CATEGORIES.slice();
       state.deletedCategories = [];
+      state.categoriesResetAt = Date.now();
       saveJSON(STORAGE_KEYS.categories, state.categories);
       saveJSON(STORAGE_KEYS.deletedCategories, []);
+      saveJSON(STORAGE_KEYS.categoriesResetAt, state.categoriesResetAt);
       renderSettingsCategories();
       renderRecordCategories();
       renderFilterChips();
@@ -2265,6 +2276,7 @@
           renderDesktopEditor();
           renderSettings();
           showToast(el.backupToast, el.backupToastText, "백업 데이터를 복원했습니다.");
+          queueCloudSync();
         } catch (_) {
           showToast(el.backupToast, el.backupToastText, "올바른 백업 JSON 파일이 아닙니다.");
         }
@@ -2307,8 +2319,10 @@
         state.replacements = [];
         state.deletedReplacementIds = [];
         state.deletedCategories = [];
+        state.categoriesResetAt = 0;
         saveJSON(STORAGE_KEYS.deletedReplacementIds, []);
         saveJSON(STORAGE_KEYS.deletedCategories, []);
+        saveJSON(STORAGE_KEYS.categoriesResetAt, 0);
         if (window.BadacheopTextCorrector) {
           try {
             localStorage.removeItem(window.BadacheopTextCorrector.STORAGE_KEY);
@@ -2551,6 +2565,7 @@
       notes: Array.isArray(state.notes) ? state.notes : [],
       categories: Array.isArray(state.categories) ? state.categories : [],
       deletedCategories: Array.isArray(state.deletedCategories) ? state.deletedCategories : [],
+      categoriesResetAt: Number(state.categoriesResetAt || 0) || 0,
       voiceCommands: state.voiceCommands || Object.assign({}, DEFAULT_VOICE_COMMANDS, { updatedAt: 0 }),
       prefs: state.prefs || { autoSave: false, wakeLock: true, darkMode: false, updatedAt: 0 },
       deletedNoteIds: Array.isArray(state.deletedNoteIds) ? state.deletedNoteIds : [],
@@ -2608,10 +2623,22 @@
       (a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0)
     );
 
-    const deletedCatSet = new Set([
-      ...(Array.isArray(localPayload.deletedCategories) ? localPayload.deletedCategories : []),
-      ...(Array.isArray(remote.deletedCategories) ? remote.deletedCategories : []),
-    ]);
+    const localCatResetAt = Number(localPayload.categoriesResetAt || 0) || 0;
+    const remoteCatResetAt = Number(remote.categoriesResetAt || 0) || 0;
+    let deletedCatSet;
+    if (localCatResetAt !== remoteCatResetAt) {
+      const winnerDel =
+        localCatResetAt > remoteCatResetAt
+          ? localPayload.deletedCategories
+          : remote.deletedCategories;
+      deletedCatSet = new Set(Array.isArray(winnerDel) ? winnerDel : []);
+    } else {
+      deletedCatSet = new Set([
+        ...(Array.isArray(localPayload.deletedCategories) ? localPayload.deletedCategories : []),
+        ...(Array.isArray(remote.deletedCategories) ? remote.deletedCategories : []),
+      ]);
+    }
+    const categoriesResetAt = Math.max(localCatResetAt, remoteCatResetAt);
 
     const catSet = new Set();
     [
@@ -2722,6 +2749,7 @@
       notes,
       categories,
       deletedCategories: Array.from(deletedCatSet),
+      categoriesResetAt,
       voiceCommands,
       prefs,
       deletedNoteIds: Array.from(deletedSet),
@@ -2743,6 +2771,8 @@
       ? merged.deletedCategories
       : [];
     saveJSON(STORAGE_KEYS.deletedCategories, state.deletedCategories);
+    state.categoriesResetAt = Number(merged.categoriesResetAt || 0) || 0;
+    saveJSON(STORAGE_KEYS.categoriesResetAt, state.categoriesResetAt);
     if (!state.categories.includes(state.recordCategory)) {
       state.recordCategory = state.categories[0] || "아이디어";
     }
@@ -2792,14 +2822,17 @@
         merged.replacements.length > 0 ||
         merged.deletedReplacementIds.length > 0 ||
         merged.deletedCategories.length > 0 ||
+        Number(merged.categoriesResetAt || 0) > 0 ||
         Number((merged.voiceCommands && merged.voiceCommands.updatedAt) || 0) > 0 ||
         Number((merged.prefs && merged.prefs.updatedAt) || 0) > 0
       ) {
         await window.BadacheopCloudSync.uploadPayload(merged);
       }
     } else {
-      const remoteIds = new Set(
-        (Array.isArray(remote.notes) ? remote.notes : []).map((n) => n && n.id).filter(Boolean)
+      const remoteNoteMap = new Map(
+        (Array.isArray(remote.notes) ? remote.notes : [])
+          .filter((n) => n && n.id)
+          .map((n) => [n.id, n])
       );
       const remoteDel = new Set(
         Array.isArray(remote.deletedNoteIds) ? remote.deletedNoteIds : []
@@ -2810,6 +2843,8 @@
       const remoteCatDel = new Set(
         Array.isArray(remote.deletedCategories) ? remote.deletedCategories : []
       );
+      const remoteCatResetAt = Number(remote.categoriesResetAt || 0) || 0;
+      const mergedCatResetAt = Number(merged.categoriesResetAt || 0) || 0;
       const remoteRepMap = new Map(
         (Array.isArray(remote.replacements) ? remote.replacements : [])
           .filter((r) => r && r.id)
@@ -2823,10 +2858,14 @@
       const remotePrefsTs = Number((remote.prefs && remote.prefs.updatedAt) || 0);
       const mergedPrefsTs = Number((merged.prefs && merged.prefs.updatedAt) || 0);
       const hasLocalAdditions =
-        merged.notes.some((n) => !remoteIds.has(n.id)) ||
+        merged.notes.some((n) => {
+          const prev = remoteNoteMap.get(n.id);
+          return !prev || Number(n.updatedAt || n.createdAt || 0) > Number(prev.updatedAt || prev.createdAt || 0);
+        }) ||
         merged.deletedNoteIds.some((id) => !remoteDel.has(id)) ||
         merged.categories.some((c) => !remoteCats.has(c)) ||
         merged.deletedCategories.some((c) => !remoteCatDel.has(c)) ||
+        mergedCatResetAt > remoteCatResetAt ||
         mergedVcTs > remoteVcTs ||
         mergedPrefsTs > remotePrefsTs ||
         merged.replacements.some((r) => {
