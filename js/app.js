@@ -687,11 +687,32 @@
     }
   }
 
-  function detectAndShowBrowserBanner() {
-    if (!el.browserEnvBanner) return;
+  const BANNER_COOKIE_DAYS = 365;
+
+  function getCookie(name) {
     try {
-      if (sessionStorage.getItem("badacheop_env_dismissed") === "1") return;
+      const target = `${encodeURIComponent(name)}=`;
+      const parts = document.cookie ? document.cookie.split("; ") : [];
+      for (const part of parts) {
+        if (part.startsWith(target)) {
+          return decodeURIComponent(part.slice(target.length));
+        }
+      }
     } catch (_) {}
+    return null;
+  }
+
+  function setDismissCookie(name, days = BANNER_COOKIE_DAYS) {
+    try {
+      const maxAge = Math.max(1, Math.floor(days * 86400));
+      const secure = location.protocol === "https:" ? "; Secure" : "";
+      document.cookie = `${encodeURIComponent(name)}=1; max-age=${maxAge}; path=/; SameSite=Lax${secure}`;
+    } catch (_) {}
+  }
+
+  function detectAndShowBrowserBanner() {
+    if (!el.browserEnvBanner || !el.browserEnvMsg || !el.browserEnvActionBtn || !el.browserEnvDismissBtn) return;
+    if (getCookie("badacheop_env_dismissed") === "1") return;
 
     const { isIOS, isAndroid, isSamsung, isInApp } = getBrowserEnvInfo();
     if (!isSamsung && !isInApp) return;
@@ -720,9 +741,7 @@
 
     el.browserEnvDismissBtn.onclick = () => {
       el.browserEnvBanner.hidden = true;
-      try {
-        sessionStorage.setItem("badacheop_env_dismissed", "1");
-      } catch (_) {}
+      setDismissCookie("badacheop_env_dismissed");
     };
 
     el.browserEnvBanner.hidden = false;
@@ -2301,12 +2320,16 @@
       const isStandalone =
         window.matchMedia("(display-mode: standalone)").matches ||
         window.navigator.standalone === true;
-      let dismissed = false;
-      try {
-        dismissed = sessionStorage.getItem("badacheop_install_dismissed") === "1";
-      } catch (_) {}
+      const dismissed = getCookie("badacheop_install_dismissed") === "1";
 
-      if (!isStandalone && !dismissed && el.browserEnvBanner) {
+      if (
+        !isStandalone &&
+        !dismissed &&
+        el.browserEnvBanner &&
+        el.browserEnvMsg &&
+        el.browserEnvActionBtn &&
+        el.browserEnvDismissBtn
+      ) {
         el.browserEnvMsg.textContent =
           "Chrome에서 받아첩 앱을 설치하면 전체 화면으로 더 빠르고 편하게 사용할 수 있습니다.";
         el.browserEnvActionBtn.textContent = "앱 설치하기";
@@ -2315,9 +2338,7 @@
         };
         el.browserEnvDismissBtn.onclick = () => {
           el.browserEnvBanner.hidden = true;
-          try {
-            sessionStorage.setItem("badacheop_install_dismissed", "1");
-          } catch (_) {}
+          setDismissCookie("badacheop_install_dismissed");
         };
         el.browserEnvBanner.hidden = false;
       }
