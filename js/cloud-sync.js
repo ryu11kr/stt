@@ -67,7 +67,9 @@
     } catch (_) {}
   }
 
-  async function ensureFreshSession() {
+  const SESSION_EXPIRED_MSG = "로그인 세션이 만료되었습니다. 다시 Google 로그인을 해주세요.";
+
+  async function ensureFreshSession(forceRefresh = false) {
     if (!cloudState.configured || !cloudState.supabaseUrl || !cloudState.supabaseAnonKey) {
       return null;
     }
@@ -75,7 +77,12 @@
     if (!session) return null;
 
     const nowSec = Math.floor(Date.now() / 1000);
-    if (session.expires_at && session.expires_at - nowSec < 60 && session.refresh_token) {
+    const shouldRefresh =
+      Boolean(forceRefresh) ||
+      !session.expires_at ||
+      session.expires_at - nowSec < 60;
+
+    if (shouldRefresh && session.refresh_token) {
       try {
         const res = await fetch(
           `${cloudState.supabaseUrl}/auth/v1/token?grant_type=refresh_token`,
@@ -97,7 +104,15 @@
             }
             session = refreshed;
             saveStoredSession(cloudState.supabaseUrl, session);
+            cloudState.syncError = "";
           }
+        } else if (res.status === 400 || res.status === 401) {
+          clearStoredSession(cloudState.supabaseUrl);
+          cloudState.session = null;
+          cloudState.user = null;
+          cloudState.syncStatus = "";
+          cloudState.syncError = SESSION_EXPIRED_MSG;
+          return null;
         }
       } catch (_) {}
     }
@@ -175,24 +190,41 @@
   }
 
   async function uploadPayload(payloadObj) {
-    const session = await ensureFreshSession();
+    let session = await ensureFreshSession(false);
     if (!session || !session.user?.id) {
-      throw new Error("Google 로그인이 필요합니다.");
+      throw new Error(cloudState.syncError || "Google 로그인이 필요합니다.");
     }
-    const res = await fetch(`${cloudState.supabaseUrl}/rest/v1/stt_user_data`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: cloudState.supabaseAnonKey,
-        Authorization: `Bearer ${session.access_token}`,
-        Prefer: "resolution=merge-duplicates,return=representation",
-      },
-      body: JSON.stringify({
-        user_id: session.user.id,
-        payload: payloadObj,
-        updated_at: new Date().toISOString(),
-      }),
-    });
+    const doRequest = (activeSession) =>
+      fetch(`${cloudState.supabaseUrl}/rest/v1/stt_user_data`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: cloudState.supabaseAnonKey,
+          Authorization: `Bearer ${activeSession.access_token}`,
+          Prefer: "resolution=merge-duplicates,return=representation",
+        },
+        body: JSON.stringify({
+          user_id: activeSession.user.id,
+          payload: payloadObj,
+          updated_at: new Date().toISOString(),
+        }),
+      });
+
+    let res = await doRequest(session);
+    if (res.status === 401) {
+      session = await ensureFreshSession(true);
+      if (!session || !session.user?.id) {
+        throw new Error(cloudState.syncError || SESSION_EXPIRED_MSG);
+      }
+      res = await doRequest(session);
+      if (res.status === 401) {
+        clearStoredSession(cloudState.supabaseUrl);
+        cloudState.session = null;
+        cloudState.user = null;
+        cloudState.syncError = SESSION_EXPIRED_MSG;
+        throw new Error(SESSION_EXPIRED_MSG);
+      }
+    }
     if (!res.ok) {
       throw new Error(`클라우드 저장 실패 (HTTP ${res.status})`);
     }
@@ -202,22 +234,39 @@
   }
 
   async function downloadPayload() {
-    const session = await ensureFreshSession();
+    let session = await ensureFreshSession(false);
     if (!session || !session.user?.id) {
-      throw new Error("Google 로그인이 필요합니다.");
+      throw new Error(cloudState.syncError || "Google 로그인이 필요합니다.");
     }
-    const res = await fetch(
-      `${cloudState.supabaseUrl}/rest/v1/stt_user_data?user_id=eq.${encodeURIComponent(
-        session.user.id
-      )}&select=payload,updated_at&limit=1`,
-      {
-        method: "GET",
-        headers: {
-          apikey: cloudState.supabaseAnonKey,
-          Authorization: `Bearer ${session.access_token}`,
-        },
+    const doRequest = (activeSession) =>
+      fetch(
+        `${cloudState.supabaseUrl}/rest/v1/stt_user_data?user_id=eq.${encodeURIComponent(
+          activeSession.user.id
+        )}&select=payload,updated_at&limit=1`,
+        {
+          method: "GET",
+          headers: {
+            apikey: cloudState.supabaseAnonKey,
+            Authorization: `Bearer ${activeSession.access_token}`,
+          },
+        }
+      );
+
+    let res = await doRequest(session);
+    if (res.status === 401) {
+      session = await ensureFreshSession(true);
+      if (!session || !session.user?.id) {
+        throw new Error(cloudState.syncError || SESSION_EXPIRED_MSG);
       }
-    );
+      res = await doRequest(session);
+      if (res.status === 401) {
+        clearStoredSession(cloudState.supabaseUrl);
+        cloudState.session = null;
+        cloudState.user = null;
+        cloudState.syncError = SESSION_EXPIRED_MSG;
+        throw new Error(SESSION_EXPIRED_MSG);
+      }
+    }
     if (!res.ok) {
       throw new Error(`클라우드 불러오기 실패 (HTTP ${res.status})`);
     }

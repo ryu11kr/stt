@@ -2860,9 +2860,12 @@
           const next = await syncNonDestructive({ pushToCloud: true });
           renderCloudSyncUI(next);
         } catch (err) {
-          el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
-          el.cloudSyncMsg.classList.add("error-text");
-          el.cloudSyncMsg.hidden = false;
+          renderCloudSyncUI(window.BadacheopCloudSync.getSnapshot());
+          if (el.cloudSyncMsg) {
+            el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
+            el.cloudSyncMsg.classList.add("error-text");
+            el.cloudSyncMsg.hidden = false;
+          }
         }
       });
     }
@@ -2873,9 +2876,12 @@
           const next = await syncNonDestructive({ pushToCloud: false });
           renderCloudSyncUI(next);
         } catch (err) {
-          el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
-          el.cloudSyncMsg.classList.add("error-text");
-          el.cloudSyncMsg.hidden = false;
+          renderCloudSyncUI(window.BadacheopCloudSync.getSnapshot());
+          if (el.cloudSyncMsg) {
+            el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
+            el.cloudSyncMsg.classList.add("error-text");
+            el.cloudSyncMsg.hidden = false;
+          }
         }
       });
     }
@@ -2892,9 +2898,12 @@
           const next = await window.BadacheopCloudSync.withdrawAccount();
           renderCloudSyncUI(next);
         } catch (err) {
-          el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
-          el.cloudSyncMsg.classList.add("error-text");
-          el.cloudSyncMsg.hidden = false;
+          renderCloudSyncUI(window.BadacheopCloudSync.getSnapshot());
+          if (el.cloudSyncMsg) {
+            el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
+            el.cloudSyncMsg.classList.add("error-text");
+            el.cloudSyncMsg.hidden = false;
+          }
         }
       });
     }
