@@ -18,7 +18,7 @@ function Get-PwaCachePrefix {
     return "pwa-starter"
   }
   try {
-    $config = Get-Content $configPath -Raw | ConvertFrom-Json
+    $config = Get-Content $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($config.cachePrefix) { return [string]$config.cachePrefix }
   } catch {
     return "pwa-starter"

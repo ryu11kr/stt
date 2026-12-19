@@ -548,11 +548,13 @@
   }
 
   function syncModalScrollLock() {
+    const updateCompleteModal = document.getElementById("update-complete-modal");
     const hasOpenModal = [
       el.envGuideModal,
       el.appShareModal,
       el.saveNoteModal,
       el.autosaveNoticeModal,
+      updateCompleteModal,
     ].some((modal) => modal && !modal.hidden);
     if (el.html) {
       el.html.classList.toggle("modal-open", hasOpenModal);
