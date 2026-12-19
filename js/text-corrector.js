@@ -34,6 +34,7 @@
           id: String(item.id || "rep-" + Math.random().toString(36).slice(2, 8)),
           from: item.from.trim(),
           to: item.to.trim(),
+          updatedAt: Number(item.updatedAt || 0) || 0,
         }))
         .filter((item) => item.from.length > 0 && item.from !== item.to);
     } catch (_) {

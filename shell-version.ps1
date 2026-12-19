@@ -1,4 +1,4 @@
-$sharedScript = Join-Path $PSScriptRoot "..\Sync-ShellVersion.ps1"
+﻿$sharedScript = Join-Path $PSScriptRoot "..\Sync-ShellVersion.ps1"
 if (Test-Path $sharedScript -PathType Leaf) {
   . $sharedScript
   return

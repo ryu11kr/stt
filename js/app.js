@@ -4,6 +4,8 @@
   const STORAGE_KEYS = {
     notes: "badacheop_notes_v1",
     deletedNoteIds: "badacheop_deleted_note_ids_v1",
+    deletedReplacementIds: "badacheop_deleted_replacement_ids_v1",
+    deletedCategories: "badacheop_deleted_categories_v1",
     categories: "badacheop_categories",
     voiceCommands: "badacheop_voice_commands",
     prefs: "badacheop_prefs_v1",
@@ -88,7 +90,7 @@
   }
 
   function loadVoiceCommands() {
-    const base = Object.assign({}, DEFAULT_VOICE_COMMANDS);
+    const base = Object.assign({}, DEFAULT_VOICE_COMMANDS, { updatedAt: 0 });
     const parsed = loadJSON(STORAGE_KEYS.voiceCommands, null);
     if (parsed && typeof parsed === "object") {
       Object.keys(DEFAULT_VOICE_COMMANDS).forEach((k) => {
@@ -98,6 +100,7 @@
           base[k] = String(parsed[k] || "").trim() || DEFAULT_VOICE_COMMANDS[k];
         }
       });
+      base.updatedAt = Number(parsed.updatedAt || 0) || 0;
     }
     return base;
   }
@@ -108,6 +111,7 @@
       autoSave: parsed && typeof parsed.autoSave === "boolean" ? parsed.autoSave : false,
       wakeLock: parsed && typeof parsed.wakeLock === "boolean" ? parsed.wakeLock : true,
       darkMode: parsed && typeof parsed.darkMode === "boolean" ? parsed.darkMode : false,
+      updatedAt: parsed ? Number(parsed.updatedAt || 0) || 0 : 0,
     };
   }
 
@@ -126,6 +130,8 @@
     prefs: loadPrefs(),
     replacements: window.BadacheopTextCorrector ? window.BadacheopTextCorrector.loadReplacements() : [],
     deletedNoteIds: loadJSON(STORAGE_KEYS.deletedNoteIds, []),
+    deletedReplacementIds: loadJSON(STORAGE_KEYS.deletedReplacementIds, []),
+    deletedCategories: loadJSON(STORAGE_KEYS.deletedCategories, []),
     recordCategory: "",
     filterCategory: "전체",
     searchQuery: "",
@@ -1647,8 +1653,10 @@
 
   function toggleAutoSave() {
     state.prefs.autoSave = !state.prefs.autoSave;
+    state.prefs.updatedAt = Date.now();
     saveJSON(STORAGE_KEYS.prefs, state.prefs);
     renderAutoSaveToggles();
+    queueCloudSync();
     if (state.prefs.autoSave) {
       openAutosaveNoticeModal();
     }
@@ -1700,11 +1708,13 @@
       del.setAttribute("aria-label", `${rule.from} 교정 규칙 삭제`);
       del.innerHTML = '<span class="material-symbols-outlined icon-xs" aria-hidden="true">close</span>';
       del.addEventListener("click", () => {
+        recordDeletedReplacementId(rule.id);
         state.replacements = state.replacements.filter((r) => r.id !== rule.id);
         if (window.BadacheopTextCorrector) {
           window.BadacheopTextCorrector.saveReplacements(state.replacements);
         }
         renderReplacementsList();
+        queueCloudSync();
       });
       chip.appendChild(label);
       chip.appendChild(del);
@@ -1729,11 +1739,13 @@
         rm.setAttribute("aria-label", `${cat} 카테고리 삭제`);
         rm.innerHTML = '<span class="material-symbols-outlined icon-sm" aria-hidden="true">close</span>';
         rm.addEventListener("click", () => {
+          recordDeletedCategory(cat);
           state.categories = state.categories.filter((c) => c !== cat);
           saveJSON(STORAGE_KEYS.categories, state.categories);
           renderSettingsCategories();
           renderRecordCategories();
           renderFilterChips();
+          queueCloudSync();
         });
         chip.appendChild(rm);
       }
@@ -1744,6 +1756,10 @@
   function addCategory(name) {
     const trimmed = String(name || "").trim();
     if (!trimmed) return;
+    if (Array.isArray(state.deletedCategories) && state.deletedCategories.includes(trimmed)) {
+      state.deletedCategories = state.deletedCategories.filter((c) => c !== trimmed);
+      saveJSON(STORAGE_KEYS.deletedCategories, state.deletedCategories);
+    }
     if (state.categories.indexOf(trimmed) === -1) {
       state.categories.push(trimmed);
       saveJSON(STORAGE_KEYS.categories, state.categories);
@@ -1751,6 +1767,7 @@
       renderRecordCategories();
       renderFilterChips();
       renderSettings();
+      queueCloudSync();
     }
   }
 
@@ -1785,8 +1802,10 @@
           const val = input.value.trim() || DEFAULT_VOICE_COMMANDS[item.key];
           input.value = val;
           state.voiceCommands[item.key] = val;
+          state.voiceCommands.updatedAt = Date.now();
           saveJSON(STORAGE_KEYS.voiceCommands, state.voiceCommands);
           renderVoiceCommandBar();
+          queueCloudSync();
           el.voiceCmdSavedMsg.hidden = false;
           clearTimeout(el.voiceCmdSavedMsg._t);
           el.voiceCmdSavedMsg._t = setTimeout(() => {
@@ -1809,9 +1828,11 @@
     // Theme toggle
     el.themeToggleBtn.addEventListener("click", () => {
       state.prefs.darkMode = !state.prefs.darkMode;
+      state.prefs.updatedAt = Date.now();
       saveJSON(STORAGE_KEYS.prefs, state.prefs);
       applyTheme();
       if (state.view === "settings") renderSettings();
+      queueCloudSync();
     });
 
     // View switches
@@ -2090,11 +2111,14 @@
 
     el.resetCatsBtn.addEventListener("click", () => {
       state.categories = DEFAULT_CATEGORIES.slice();
+      state.deletedCategories = [];
       saveJSON(STORAGE_KEYS.categories, state.categories);
+      saveJSON(STORAGE_KEYS.deletedCategories, []);
       renderSettingsCategories();
       renderRecordCategories();
       renderFilterChips();
       renderSettings();
+      queueCloudSync();
     });
 
     if (el.replacementAddForm) {
@@ -2104,13 +2128,16 @@
         const to = el.replacementToInput ? el.replacementToInput.value.trim() : "";
         if (!from || !to || from === to) return;
         const existing = state.replacements.find((r) => r.from === from);
+        const now = Date.now();
         if (existing) {
           existing.to = to;
+          existing.updatedAt = now;
         } else {
           state.replacements.unshift({
-            id: "rep-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+            id: "rep-" + now + "-" + Math.random().toString(36).slice(2, 6),
             from,
             to,
+            updatedAt: now,
           });
         }
         if (window.BadacheopTextCorrector) {
@@ -2119,6 +2146,7 @@
         if (el.replacementFromInput) el.replacementFromInput.value = "";
         if (el.replacementToInput) el.replacementToInput.value = "";
         renderReplacementsList();
+        queueCloudSync();
       });
     }
 
@@ -2144,6 +2172,7 @@
 
     el.prefWakelockToggle.addEventListener("click", () => {
       state.prefs.wakeLock = !state.prefs.wakeLock;
+      state.prefs.updatedAt = Date.now();
       saveJSON(STORAGE_KEYS.prefs, state.prefs);
       if (state.prefs.wakeLock && state.dictation.status === "recording") {
         requestWakeLock();
@@ -2151,6 +2180,7 @@
         releaseWakeLock();
       }
       renderSettings();
+      queueCloudSync();
     });
 
     document.addEventListener("visibilitychange", () => {
@@ -2162,24 +2192,32 @@
 
     el.prefDarkmodeToggle.addEventListener("click", () => {
       state.prefs.darkMode = !state.prefs.darkMode;
+      state.prefs.updatedAt = Date.now();
       saveJSON(STORAGE_KEYS.prefs, state.prefs);
       applyTheme();
       renderSettings();
+      queueCloudSync();
     });
 
     el.voiceCmdToggle.addEventListener("click", () => {
       state.voiceCommands.enabled = !state.voiceCommands.enabled;
+      state.voiceCommands.updatedAt = Date.now();
       saveJSON(STORAGE_KEYS.voiceCommands, state.voiceCommands);
       renderVoiceCommandBar();
       renderSettings();
+      queueCloudSync();
     });
 
     el.resetVoiceCmdsBtn.addEventListener("click", () => {
       const wasEnabled = state.voiceCommands.enabled;
-      state.voiceCommands = Object.assign({}, DEFAULT_VOICE_COMMANDS, { enabled: wasEnabled });
+      state.voiceCommands = Object.assign({}, DEFAULT_VOICE_COMMANDS, {
+        enabled: wasEnabled,
+        updatedAt: Date.now(),
+      });
       saveJSON(STORAGE_KEYS.voiceCommands, state.voiceCommands);
       renderVoiceCommandBar();
       renderVoiceCmdGroups();
+      queueCloudSync();
     });
 
     // Backup export / import
@@ -2264,9 +2302,13 @@
         state.searchQuery = "";
         state.selectedNoteId = null;
         state.modalNoteId = null;
-        state.voiceCommands = Object.assign({}, DEFAULT_VOICE_COMMANDS);
-        state.prefs = { autoSave: false, wakeLock: true, darkMode: false };
+        state.voiceCommands = Object.assign({}, DEFAULT_VOICE_COMMANDS, { updatedAt: 0 });
+        state.prefs = { autoSave: false, wakeLock: true, darkMode: false, updatedAt: 0 };
         state.replacements = [];
+        state.deletedReplacementIds = [];
+        state.deletedCategories = [];
+        saveJSON(STORAGE_KEYS.deletedReplacementIds, []);
+        saveJSON(STORAGE_KEYS.deletedCategories, []);
         if (window.BadacheopTextCorrector) {
           try {
             localStorage.removeItem(window.BadacheopTextCorrector.STORAGE_KEY);
@@ -2468,12 +2510,67 @@
     }
   }
 
+  function recordDeletedReplacementId(id) {
+    if (!id) return;
+    if (!Array.isArray(state.deletedReplacementIds)) state.deletedReplacementIds = [];
+    if (!state.deletedReplacementIds.includes(id)) {
+      state.deletedReplacementIds.push(id);
+      saveJSON(STORAGE_KEYS.deletedReplacementIds, state.deletedReplacementIds);
+    }
+  }
+
+  function recordDeletedCategory(name) {
+    const trimmed = String(name || "").trim();
+    if (!trimmed) return;
+    if (!Array.isArray(state.deletedCategories)) state.deletedCategories = [];
+    if (!state.deletedCategories.includes(trimmed)) {
+      state.deletedCategories.push(trimmed);
+      saveJSON(STORAGE_KEYS.deletedCategories, state.deletedCategories);
+    }
+  }
+
+  let cloudSyncTimer = null;
+  function queueCloudSync() {
+    if (!window.BadacheopCloudSync) return;
+    const snap = window.BadacheopCloudSync.getSnapshot();
+    if (!snap || !snap.signedIn) return;
+    if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = setTimeout(async () => {
+      cloudSyncTimer = null;
+      try {
+        const next = await syncNonDestructive({ pushToCloud: true });
+        renderCloudSyncUI(next);
+      } catch (_) {
+        renderCloudSyncUI(window.BadacheopCloudSync.getSnapshot());
+      }
+    }, 350);
+  }
+
   function getLocalSyncPayload() {
     return {
       notes: Array.isArray(state.notes) ? state.notes : [],
       categories: Array.isArray(state.categories) ? state.categories : [],
-      voiceCommands: state.voiceCommands || Object.assign({}, DEFAULT_VOICE_COMMANDS),
+      deletedCategories: Array.isArray(state.deletedCategories) ? state.deletedCategories : [],
+      voiceCommands: state.voiceCommands || Object.assign({}, DEFAULT_VOICE_COMMANDS, { updatedAt: 0 }),
+      prefs: state.prefs || { autoSave: false, wakeLock: true, darkMode: false, updatedAt: 0 },
       deletedNoteIds: Array.isArray(state.deletedNoteIds) ? state.deletedNoteIds : [],
+      replacements: Array.isArray(state.replacements) ? state.replacements : [],
+      deletedReplacementIds: Array.isArray(state.deletedReplacementIds)
+        ? state.deletedReplacementIds
+        : [],
+    };
+  }
+
+  function normalizeReplacementRule(item) {
+    if (!item || typeof item.from !== "string" || typeof item.to !== "string") return null;
+    const from = item.from.trim();
+    const to = item.to.trim();
+    if (!from || !to || from === to) return null;
+    return {
+      id: String(item.id || "rep-" + Math.random().toString(36).slice(2, 8)),
+      from,
+      to,
+      updatedAt: Number(item.updatedAt || 0) || 0,
     };
   }
 
@@ -2511,30 +2608,111 @@
       (a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0)
     );
 
+    const deletedCatSet = new Set([
+      ...(Array.isArray(localPayload.deletedCategories) ? localPayload.deletedCategories : []),
+      ...(Array.isArray(remote.deletedCategories) ? remote.deletedCategories : []),
+    ]);
+
     const catSet = new Set();
     [
       ...(Array.isArray(localPayload.categories) ? localPayload.categories : []),
       ...(Array.isArray(remote.categories) ? remote.categories : []),
     ].forEach((c) => {
       const name = String(c || "").trim();
-      if (name) catSet.add(name);
+      if (name && !deletedCatSet.has(name)) catSet.add(name);
     });
     const categories = catSet.size > 0 ? Array.from(catSet) : DEFAULT_CATEGORIES.slice();
 
-    const voiceCommands = Object.assign(
-      {},
-      DEFAULT_VOICE_COMMANDS,
-      remote.voiceCommands && typeof remote.voiceCommands === "object" ? remote.voiceCommands : {},
+    const localVc =
       localPayload.voiceCommands && typeof localPayload.voiceCommands === "object"
         ? localPayload.voiceCommands
-        : {}
+        : {};
+    const remoteVc =
+      remote.voiceCommands && typeof remote.voiceCommands === "object"
+        ? remote.voiceCommands
+        : {};
+    const localVcTs = Number(localVc.updatedAt || 0) || 0;
+    const remoteVcTs = Number(remoteVc.updatedAt || 0) || 0;
+    const localVcDiffers = Object.keys(DEFAULT_VOICE_COMMANDS).some(
+      (k) => localVc[k] !== undefined && localVc[k] !== DEFAULT_VOICE_COMMANDS[k]
+    );
+    const remoteVcDiffers = Object.keys(DEFAULT_VOICE_COMMANDS).some(
+      (k) => remoteVc[k] !== undefined && remoteVc[k] !== DEFAULT_VOICE_COMMANDS[k]
+    );
+    let voiceCommandsBase;
+    if (localVcTs !== remoteVcTs) {
+      voiceCommandsBase = localVcTs > remoteVcTs ? localVc : remoteVc;
+    } else if (remoteVcDiffers && !localVcDiffers) {
+      voiceCommandsBase = remoteVc;
+    } else {
+      voiceCommandsBase = Object.assign({}, remoteVc, localVc);
+    }
+    const voiceCommands = Object.assign({}, DEFAULT_VOICE_COMMANDS, voiceCommandsBase, {
+      updatedAt: Math.max(localVcTs, remoteVcTs),
+    });
+
+    const localPrefs =
+      localPayload.prefs && typeof localPayload.prefs === "object" ? localPayload.prefs : {};
+    const remotePrefs =
+      remote.prefs && typeof remote.prefs === "object" ? remote.prefs : {};
+    const localPrefsTs = Number(localPrefs.updatedAt || 0) || 0;
+    const remotePrefsTs = Number(remotePrefs.updatedAt || 0) || 0;
+    const winningPrefs =
+      remotePrefsTs > localPrefsTs ? remotePrefs : Object.assign({}, remotePrefs, localPrefs);
+    const prefs = {
+      autoSave: typeof winningPrefs.autoSave === "boolean" ? winningPrefs.autoSave : false,
+      wakeLock: typeof winningPrefs.wakeLock === "boolean" ? winningPrefs.wakeLock : true,
+      darkMode: typeof winningPrefs.darkMode === "boolean" ? winningPrefs.darkMode : false,
+      updatedAt: Math.max(localPrefsTs, remotePrefsTs),
+    };
+
+    const deletedRepSet = new Set([
+      ...(Array.isArray(localPayload.deletedReplacementIds)
+        ? localPayload.deletedReplacementIds
+        : []),
+      ...(Array.isArray(remote.deletedReplacementIds) ? remote.deletedReplacementIds : []),
+    ]);
+
+    const repById = new Map();
+    const remoteReps = Array.isArray(remote.replacements) ? remote.replacements : [];
+    const localReps = Array.isArray(localPayload.replacements) ? localPayload.replacements : [];
+
+    remoteReps.forEach((raw) => {
+      const rule = normalizeReplacementRule(raw);
+      if (!rule || deletedRepSet.has(rule.id)) return;
+      repById.set(rule.id, rule);
+    });
+
+    localReps.forEach((raw) => {
+      const rule = normalizeReplacementRule(raw);
+      if (!rule || deletedRepSet.has(rule.id)) return;
+      const existing = repById.get(rule.id);
+      if (!existing || rule.updatedAt >= existing.updatedAt) {
+        repById.set(rule.id, rule);
+      }
+    });
+
+    const repByFrom = new Map();
+    repById.forEach((rule) => {
+      const existing = repByFrom.get(rule.from);
+      if (!existing || rule.updatedAt >= existing.updatedAt) {
+        repByFrom.set(rule.from, rule);
+      }
+    });
+
+    const replacements = Array.from(repByFrom.values()).sort(
+      (a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)
     );
 
     return {
       notes,
       categories,
+      deletedCategories: Array.from(deletedCatSet),
       voiceCommands,
+      prefs,
       deletedNoteIds: Array.from(deletedSet),
+      replacements,
+      deletedReplacementIds: Array.from(deletedRepSet),
     };
   }
 
@@ -2547,6 +2725,10 @@
 
     state.categories = merged.categories;
     saveJSON(STORAGE_KEYS.categories, state.categories);
+    state.deletedCategories = Array.isArray(merged.deletedCategories)
+      ? merged.deletedCategories
+      : [];
+    saveJSON(STORAGE_KEYS.deletedCategories, state.deletedCategories);
     if (!state.categories.includes(state.recordCategory)) {
       state.recordCategory = state.categories[0] || "아이디어";
     }
@@ -2554,13 +2736,30 @@
     state.voiceCommands = merged.voiceCommands;
     saveJSON(STORAGE_KEYS.voiceCommands, state.voiceCommands);
 
+    if (merged.prefs && typeof merged.prefs === "object") {
+      state.prefs = merged.prefs;
+      saveJSON(STORAGE_KEYS.prefs, state.prefs);
+      applyTheme();
+    }
+
     state.deletedNoteIds = merged.deletedNoteIds;
     saveJSON(STORAGE_KEYS.deletedNoteIds, state.deletedNoteIds);
+
+    state.replacements = Array.isArray(merged.replacements) ? merged.replacements : [];
+    if (window.BadacheopTextCorrector) {
+      window.BadacheopTextCorrector.saveReplacements(state.replacements);
+    }
+
+    state.deletedReplacementIds = Array.isArray(merged.deletedReplacementIds)
+      ? merged.deletedReplacementIds
+      : [];
+    saveJSON(STORAGE_KEYS.deletedReplacementIds, state.deletedReplacementIds);
 
     renderRecordCategories();
     renderFilterChips();
     renderNotesList();
     renderDesktopEditor();
+    renderVoiceCommandBar();
     renderSettings();
   }
 
@@ -2573,7 +2772,15 @@
     if (pushToCloud) {
       await window.BadacheopCloudSync.uploadPayload(merged);
     } else if (!remote) {
-      if (merged.notes.length > 0 || merged.deletedNoteIds.length > 0) {
+      if (
+        merged.notes.length > 0 ||
+        merged.deletedNoteIds.length > 0 ||
+        merged.replacements.length > 0 ||
+        merged.deletedReplacementIds.length > 0 ||
+        merged.deletedCategories.length > 0 ||
+        Number((merged.voiceCommands && merged.voiceCommands.updatedAt) || 0) > 0 ||
+        Number((merged.prefs && merged.prefs.updatedAt) || 0) > 0
+      ) {
         await window.BadacheopCloudSync.uploadPayload(merged);
       }
     } else {
@@ -2583,9 +2790,36 @@
       const remoteDel = new Set(
         Array.isArray(remote.deletedNoteIds) ? remote.deletedNoteIds : []
       );
+      const remoteCats = new Set(
+        Array.isArray(remote.categories) ? remote.categories : []
+      );
+      const remoteCatDel = new Set(
+        Array.isArray(remote.deletedCategories) ? remote.deletedCategories : []
+      );
+      const remoteRepMap = new Map(
+        (Array.isArray(remote.replacements) ? remote.replacements : [])
+          .filter((r) => r && r.id)
+          .map((r) => [r.id, r])
+      );
+      const remoteRepDel = new Set(
+        Array.isArray(remote.deletedReplacementIds) ? remote.deletedReplacementIds : []
+      );
+      const remoteVcTs = Number((remote.voiceCommands && remote.voiceCommands.updatedAt) || 0);
+      const mergedVcTs = Number((merged.voiceCommands && merged.voiceCommands.updatedAt) || 0);
+      const remotePrefsTs = Number((remote.prefs && remote.prefs.updatedAt) || 0);
+      const mergedPrefsTs = Number((merged.prefs && merged.prefs.updatedAt) || 0);
       const hasLocalAdditions =
         merged.notes.some((n) => !remoteIds.has(n.id)) ||
-        merged.deletedNoteIds.some((id) => !remoteDel.has(id));
+        merged.deletedNoteIds.some((id) => !remoteDel.has(id)) ||
+        merged.categories.some((c) => !remoteCats.has(c)) ||
+        merged.deletedCategories.some((c) => !remoteCatDel.has(c)) ||
+        mergedVcTs > remoteVcTs ||
+        mergedPrefsTs > remotePrefsTs ||
+        merged.replacements.some((r) => {
+          const prev = remoteRepMap.get(r.id);
+          return !prev || prev.to !== r.to || Number(r.updatedAt || 0) > Number(prev.updatedAt || 0);
+        }) ||
+        merged.deletedReplacementIds.some((id) => !remoteRepDel.has(id));
       if (hasLocalAdditions) {
         await window.BadacheopCloudSync.uploadPayload(merged);
       }
