@@ -3,6 +3,50 @@
 
   const UPDATE_PENDING_KEY = "badacheop_update_complete_pending";
   const UPDATE_TARGET_BUILD_KEY = "badacheop_update_target_build";
+  const LAST_UPDATE_CHECK_KEY = "badacheop_last_update_check_at";
+  const LAST_KNOWN_BUILD_KEY = "badacheop_last_known_build";
+  const PROD_CHECK_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+  const LOCAL_POLL_INTERVAL_MS = 3000;
+
+  const isLocalDev =
+    location.hostname === "127.0.0.1" || location.hostname === "localhost";
+
+  function readLastCheckAt() {
+    try {
+      const num = Number(localStorage.getItem(LAST_UPDATE_CHECK_KEY));
+      return Number.isFinite(num) && num > 0 ? num : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  function writeLastCheckAt(ts = Date.now()) {
+    try {
+      localStorage.setItem(LAST_UPDATE_CHECK_KEY, String(ts));
+    } catch (_) {}
+  }
+
+  function shouldRunAutoCheck() {
+    if (isLocalDev) return true;
+    return Date.now() - readLastCheckAt() >= PROD_CHECK_COOLDOWN_MS;
+  }
+
+  function readLastKnownBuild() {
+    try {
+      const parsed = parseBuildNumber(localStorage.getItem(LAST_KNOWN_BUILD_KEY));
+      return parsed !== null ? String(parsed) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeLastKnownBuild(buildStr) {
+    const parsed = parseBuildNumber(buildStr);
+    if (parsed === null) return;
+    try {
+      localStorage.setItem(LAST_KNOWN_BUILD_KEY, String(parsed));
+    } catch (_) {}
+  }
 
   function parseBuildNumber(value) {
     const n = Number(value);
@@ -41,6 +85,9 @@
     const completeModal = document.getElementById("update-complete-modal");
     const completeVersion = document.getElementById("update-complete-version");
     const completeOkBtn = document.getElementById("update-complete-ok-btn");
+    const checkBtn = document.getElementById("app-update-check-btn");
+    const checkBtnLabel = document.getElementById("app-update-check-label");
+    const checkStatus = document.getElementById("app-update-check-status");
 
     function closeCompleteModal() {
       if (completeModal) completeModal.hidden = true;
@@ -71,6 +118,40 @@
     let bannerShown = false;
     let refreshing = false;
     let userRequestedReload = false;
+    let manualCheckInFlight = false;
+
+    function getKnownBuildText() {
+      if (loadedBuild) return loadedBuild;
+      if ("serviceWorker" in navigator) {
+        const ctrl = navigator.serviceWorker.controller;
+        if (ctrl) {
+          const ctrlBuild = parseBuildNumber(getBuildFromScriptUrl(ctrl.scriptURL));
+          if (ctrlBuild !== null) return String(ctrlBuild);
+        }
+      }
+      return readLastKnownBuild();
+    }
+
+    function updateCheckButtonLabel() {
+      const buildText = getKnownBuildText();
+      const labelText = buildText ? `현재 빌드 ${buildText} · 최신 버전 확인` : "최신 버전 확인";
+      if (checkBtnLabel) {
+        checkBtnLabel.textContent = labelText;
+      } else if (checkBtn) {
+        checkBtn.textContent = labelText;
+      }
+    }
+
+    function setCheckStatus(message) {
+      if (!checkStatus) return;
+      if (!message) {
+        checkStatus.textContent = "";
+        checkStatus.hidden = true;
+        return;
+      }
+      checkStatus.textContent = message;
+      checkStatus.hidden = false;
+    }
 
     function triggerReload() {
       if (refreshing) return;
@@ -78,10 +159,10 @@
       window.location.reload();
     }
 
-    function showBanner(worker, build) {
+    function showBanner(worker, build, force = false) {
       if (worker) waitingWorker = worker;
       const targetBuild = build || latestKnownBuild;
-      if (targetBuild && dismissedBuild && Number(targetBuild) <= Number(dismissedBuild)) {
+      if (!force && targetBuild && dismissedBuild && Number(targetBuild) <= Number(dismissedBuild)) {
         return;
       }
       if (bannerShown || !banner) return;
@@ -130,9 +211,20 @@
     }
 
     (async () => {
-      const initialBuild = await fetchBuildVersion();
+      updateCheckButtonLabel();
+
+      let initialBuild = null;
+      if (shouldRunAutoCheck()) {
+        if (!isLocalDev) writeLastCheckAt();
+        initialBuild = await fetchBuildVersion();
+        if (initialBuild) writeLastKnownBuild(initialBuild);
+      } else {
+        initialBuild = getKnownBuildText();
+      }
+
       loadedBuild = initialBuild;
       latestKnownBuild = initialBuild;
+      updateCheckButtonLabel();
 
       try {
         if (sessionStorage.getItem(UPDATE_PENDING_KEY) === "1") {
@@ -146,8 +238,6 @@
 
       if (!("serviceWorker" in navigator)) return;
 
-      const isLocalDev =
-        location.hostname === "127.0.0.1" || location.hostname === "localhost";
       const watchedRegs = new WeakSet();
       const watchedWorkers = new WeakSet();
 
@@ -179,32 +269,47 @@
 
       const registerBuild = loadedBuild || "1";
       try {
-        swReg = await navigator.serviceWorker.register(
-          `./sw.js?build=${encodeURIComponent(registerBuild)}`
-        );
+        if (!shouldRunAutoCheck()) {
+          const existing = await navigator.serviceWorker.getRegistration("./");
+          swReg = existing || (await navigator.serviceWorker.register(`./sw.js?build=${encodeURIComponent(registerBuild)}`));
+        } else {
+          swReg = await navigator.serviceWorker.register(
+            `./sw.js?build=${encodeURIComponent(registerBuild)}`
+          );
+        }
         attachListeners(swReg);
       } catch (_) {}
 
-      async function checkForUpdates() {
+      async function checkForUpdates(options = {}) {
+        const manual = options.manual === true;
+        if (!manual && !shouldRunAutoCheck()) return null;
+        if (!isLocalDev) writeLastCheckAt();
+
         const nextBuild = await fetchBuildVersion();
-        if (!nextBuild) return;
+        if (!nextBuild) return null;
+
+        writeLastKnownBuild(nextBuild);
 
         if (loadedBuild === null) {
           loadedBuild = nextBuild;
           latestKnownBuild = nextBuild;
-          return;
+          updateCheckButtonLabel();
+          return { status: "current", build: nextBuild };
         }
 
         const buildIncreased = Number(nextBuild) > Number(loadedBuild);
-        if (!buildIncreased) return;
+        if (!buildIncreased) {
+          updateCheckButtonLabel();
+          return { status: "current", build: nextBuild };
+        }
 
         const isNewerThanLastSeen =
           latestKnownBuild === null || Number(nextBuild) > Number(latestKnownBuild);
         latestKnownBuild = nextBuild;
 
-        showBanner(swReg && swReg.waiting ? swReg.waiting : null, nextBuild);
+        showBanner(swReg && swReg.waiting ? swReg.waiting : null, nextBuild, manual);
 
-        if (isNewerThanLastSeen) {
+        if (isNewerThanLastSeen || manual) {
           try {
             swReg = await navigator.serviceWorker.register(
               `./sw.js?build=${encodeURIComponent(nextBuild)}`
@@ -213,24 +318,63 @@
             if (swReg.waiting) waitingWorker = swReg.waiting;
           } catch (_) {}
         }
+
+        return { status: "update", build: nextBuild };
       }
 
-      const MIN_CHECK_GAP_MS = 60 * 1000;
-      let lastCheckAt = 0;
-      const gatedCheck = () => {
-        if (document.visibilityState !== "visible") return;
-        if (!isLocalDev && Date.now() - lastCheckAt < MIN_CHECK_GAP_MS) return;
-        lastCheckAt = Date.now();
-        checkForUpdates().catch(() => {});
-      };
+      async function manualCheckForUpdates() {
+        if (manualCheckInFlight) return;
+        manualCheckInFlight = true;
+        if (checkBtn) checkBtn.disabled = true;
+        setCheckStatus("최신 버전을 확인하는 중...");
 
-      setInterval(gatedCheck, isLocalDev ? 3000 : 5 * 60 * 1000);
-      window.addEventListener("focus", gatedCheck);
-      document.addEventListener("visibilitychange", gatedCheck);
-      window.addEventListener("pageshow", (event) => {
-        if (event.persisted || document.visibilityState === "visible") gatedCheck();
-      });
-      window.addEventListener("online", gatedCheck);
+        try {
+          writeLastCheckAt();
+          const result = await checkForUpdates({ manual: true });
+          if (!result) {
+            setCheckStatus("버전 확인에 실패했습니다. 네트워크를 확인해 주세요.");
+            return;
+          }
+          if (result.status === "update") {
+            setCheckStatus(`새 버전(빌드 ${result.build})이 준비되었습니다. 위 배너에서 업데이트를 눌러 주세요.`);
+            return;
+          }
+          setCheckStatus(`현재 최신 버전(빌드 ${result.build})을 사용 중입니다.`);
+        } catch (_) {
+          setCheckStatus("버전 확인에 실패했습니다. 네트워크를 확인해 주세요.");
+        } finally {
+          manualCheckInFlight = false;
+          if (checkBtn) checkBtn.disabled = false;
+        }
+      }
+
+      if (checkBtn) {
+        checkBtn.addEventListener("click", () => {
+          manualCheckForUpdates();
+        });
+      }
+
+      if (isLocalDev) {
+        const localCheck = () => {
+          if (document.visibilityState !== "visible") return;
+          checkForUpdates().catch(() => {});
+        };
+        setInterval(localCheck, LOCAL_POLL_INTERVAL_MS);
+        window.addEventListener("focus", localCheck);
+        document.addEventListener("visibilitychange", localCheck);
+        window.addEventListener("pageshow", (event) => {
+          if (event.persisted || document.visibilityState === "visible") localCheck();
+        });
+        window.addEventListener("online", localCheck);
+      } else {
+        const prodCheck = () => {
+          if (document.visibilityState !== "visible") return;
+          if (!shouldRunAutoCheck()) return;
+          checkForUpdates().catch(() => {});
+        };
+        document.addEventListener("visibilitychange", prodCheck);
+        window.addEventListener("online", prodCheck);
+      }
     })();
   }
 
