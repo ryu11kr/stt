@@ -22,6 +22,7 @@ const APP_SHELL = [
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-maskable-512.png",
+  "./icons/og-share.jpg",
 ];
 
 self.addEventListener("install", (event) => {
@@ -85,6 +86,10 @@ async function networkFirst(request) {
   } catch {
     const cached = await caches.match(request);
     if (cached) return cached;
+    if (request.mode === "navigate") {
+      const indexCached = await caches.match("./index.html");
+      if (indexCached) return indexCached;
+    }
     const offline = await caches.match("./offline.html");
     if (offline) return offline;
     return new Response("오프라인 상태이고, 저장된 페이지가 없습니다.", {

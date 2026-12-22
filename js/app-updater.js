@@ -55,7 +55,7 @@
 
   async function fetchBuildVersion() {
     try {
-      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
+      const res = await fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) return null;
       const data = await res.json();
       const parsed = data ? parseBuildNumber(data.build) : null;
@@ -270,11 +270,11 @@
       const registerBuild = loadedBuild || "1";
       try {
         if (!shouldRunAutoCheck()) {
-          const existing = await navigator.serviceWorker.getRegistration("./");
-          swReg = existing || (await navigator.serviceWorker.register(`./sw.js?build=${encodeURIComponent(registerBuild)}`));
+          const existing = await navigator.serviceWorker.getRegistration("/");
+          swReg = existing || (await navigator.serviceWorker.register(`/sw.js?build=${encodeURIComponent(registerBuild)}`));
         } else {
           swReg = await navigator.serviceWorker.register(
-            `./sw.js?build=${encodeURIComponent(registerBuild)}`
+            `/sw.js?build=${encodeURIComponent(registerBuild)}`
           );
         }
         attachListeners(swReg);
@@ -312,7 +312,7 @@
         if (isNewerThanLastSeen || manual) {
           try {
             swReg = await navigator.serviceWorker.register(
-              `./sw.js?build=${encodeURIComponent(nextBuild)}`
+              `/sw.js?build=${encodeURIComponent(nextBuild)}`
             );
             attachListeners(swReg);
             if (swReg.waiting) waitingWorker = swReg.waiting;

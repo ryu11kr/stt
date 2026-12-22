@@ -9,6 +9,7 @@
     categoriesResetAt: "badacheop_categories_reset_at_v1",
     categories: "badacheop_categories",
     voiceCommands: "badacheop_voice_commands",
+    customCommands: "badacheop_custom_commands",
     prefs: "badacheop_prefs_v1",
   };
 
@@ -122,12 +123,27 @@
     return [];
   }
 
+  function loadCustomCommands() {
+    const parsed = loadJSON(STORAGE_KEYS.customCommands, null);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item) => item && typeof item.trigger === "string" && typeof item.output === "string")
+      .map((item) => ({
+        id: String(item.id || "ccmd-" + Math.random().toString(36).slice(2, 8)),
+        trigger: item.trigger.trim(),
+        output: item.output,
+        updatedAt: Number(item.updatedAt || 0) || 0,
+      }))
+      .filter((item) => item.trigger.length > 0 && item.output.length > 0);
+  }
+
   /* ---------- App State ---------- */
   const state = {
     view: "home",
     notes: loadNotes(),
     categories: loadCategories(),
     voiceCommands: loadVoiceCommands(),
+    customCommands: loadCustomCommands(),
     prefs: loadPrefs(),
     replacements: window.BadacheopTextCorrector ? window.BadacheopTextCorrector.loadReplacements() : [],
     deletedNoteIds: loadJSON(STORAGE_KEYS.deletedNoteIds, []),
@@ -176,14 +192,18 @@
     mobileSearchInput: document.getElementById("mobile-search-input"),
     desktopSearchForm: document.getElementById("desktop-search-form"),
     desktopSearchInput: document.getElementById("desktop-search-input"),
+    desktopGuideBtn: document.getElementById("desktop-guide-btn"),
     desktopSettingsBtn: document.getElementById("desktop-settings-btn"),
     settingsBackBtn: document.getElementById("settings-back-btn"),
+    guideBackBtn: document.getElementById("guide-back-btn"),
 
     viewHome: document.getElementById("view-home"),
     viewSettings: document.getElementById("view-settings"),
+    viewGuide: document.getElementById("view-guide"),
     viewDetail: document.getElementById("view-detail"),
     bottomNav: document.getElementById("bottom-nav"),
     navHomeBtn: document.getElementById("nav-home-btn"),
+    navGuideBtn: document.getElementById("nav-guide-btn"),
     navSettingsBtn: document.getElementById("nav-settings-btn"),
 
     dictationPad: document.getElementById("dictation-pad"),
@@ -280,6 +300,13 @@
     voiceCmdGroups: document.getElementById("voice-cmd-groups"),
     voiceCmdSavedMsg: document.getElementById("voice-cmd-saved-msg"),
     resetVoiceCmdsBtn: document.getElementById("reset-voice-cmds-btn"),
+    customCmdSection: document.getElementById("custom-voice-commands-section"),
+    customCmdAddForm: document.getElementById("custom-cmd-add-form"),
+    customCmdTriggerInput: document.getElementById("custom-cmd-trigger-input"),
+    customCmdOutputInput: document.getElementById("custom-cmd-output-input"),
+    customCmdList: document.getElementById("custom-cmd-list"),
+    customCmdSavedMsg: document.getElementById("custom-cmd-saved-msg"),
+    settingsOpenGuideBtn: document.getElementById("settings-open-guide-btn"),
     replacementAddForm: document.getElementById("replacement-add-form"),
     replacementFromInput: document.getElementById("replacement-from-input"),
     replacementToInput: document.getElementById("replacement-to-input"),
@@ -757,35 +784,62 @@
     el.browserEnvBanner.hidden = false;
   }
 
-  /* ---------- View Navigation ---------- */
-  function switchView(viewName) {
+  /* ---------- View Navigation & SPA History Routing ---------- */
+  const VIEW_META = {
+    home: { path: "/", title: "받아첩 — 실시간 음성 받아쓰기" },
+    settings: { path: "/settings", title: "설정 · 카테고리 관리 — 받아첩" },
+    guide: { path: "/guide", title: "사용 가이드 — 받아첩" },
+  };
+
+  function switchView(viewName, options = {}) {
     state.view = viewName;
     const isHome = viewName === "home";
     const isSettings = viewName === "settings";
+    const isGuide = viewName === "guide";
     const isDetail = viewName === "detail";
 
     el.viewHome.hidden = !isHome;
     el.viewSettings.hidden = !isSettings;
+    if (el.viewGuide) el.viewGuide.hidden = !isGuide;
     if (el.viewDetail) el.viewDetail.hidden = !isDetail;
     if (el.bottomNav) el.bottomNav.hidden = isDetail;
 
     el.navHomeBtn.classList.toggle("is-active", isHome);
+    if (el.navGuideBtn) el.navGuideBtn.classList.toggle("is-active", isGuide);
     el.navSettingsBtn.classList.toggle("is-active", isSettings);
     el.navHomeBtn.setAttribute("aria-current", isHome ? "page" : "false");
+    if (el.navGuideBtn) el.navGuideBtn.setAttribute("aria-current", isGuide ? "page" : "false");
     el.navSettingsBtn.setAttribute("aria-current", isSettings ? "page" : "false");
 
     const homeIcon = el.navHomeBtn.querySelector(".material-symbols-outlined");
+    const guideIcon = el.navGuideBtn ? el.navGuideBtn.querySelector(".material-symbols-outlined") : null;
     const settingsIcon = el.navSettingsBtn.querySelector(".material-symbols-outlined");
     if (homeIcon) homeIcon.classList.toggle("icon-filled", isHome);
+    if (guideIcon) guideIcon.classList.toggle("icon-filled", isGuide);
     if (settingsIcon) settingsIcon.classList.toggle("icon-filled", isSettings);
 
     if (el.appHeader) el.appHeader.classList.toggle("is-subview", !isHome);
     if (el.headerBackHomeBtn) el.headerBackHomeBtn.hidden = isHome;
+    if (el.desktopGuideBtn) el.desktopGuideBtn.hidden = isGuide;
     if (el.desktopSettingsBtn) el.desktopSettingsBtn.hidden = !isHome;
 
     if (isSettings) {
       renderSettings();
     }
+
+    if (!isDetail) {
+      const meta = VIEW_META[viewName] || VIEW_META.home;
+      document.title = meta.title;
+      if (!options.fromPopstate && window.history && typeof window.history.pushState === "function") {
+        const nextState = { view: viewName };
+        if (options.replace) {
+          window.history.replaceState(nextState, "", meta.path);
+        } else if (window.location.pathname !== meta.path) {
+          window.history.pushState(nextState, "", meta.path);
+        }
+      }
+    }
+
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
@@ -987,16 +1041,23 @@
       renderEditorCatChips(el.modalCatGroup, state.modalCategoryDraft, selectModalCat);
     };
     renderEditorCatChips(el.modalCatGroup, state.modalCategoryDraft, selectModalCat);
-    switchView("detail");
+    switchView("detail", { fromPopstate: true });
     autoResizeDetailBody();
     requestAnimationFrame(autoResizeDetailBody);
 
-    if (!fromPopstate && window.history && typeof window.history.pushState === "function") {
+    document.title = `${note.title || "기록 상세·수정"} — 받아첩`;
+
+    if (window.history && typeof window.history.pushState === "function") {
+      const targetPath = `/note/${encodeURIComponent(note.id)}`;
       const nextState = { view: "detail", noteId: note.id };
-      if (window.history.state && window.history.state.view === "detail") {
-        window.history.replaceState(nextState, "", "#detail");
+      if (fromPopstate) {
+        if (window.location.pathname !== targetPath) {
+          window.history.replaceState(nextState, "", targetPath);
+        }
+      } else if (window.history.state && window.history.state.view === "detail") {
+        window.history.replaceState(nextState, "", targetPath);
       } else {
-        window.history.pushState(nextState, "", "#detail");
+        window.history.pushState(nextState, "", targetPath);
       }
     }
   }
@@ -1012,7 +1073,7 @@
       window.history.back();
       return;
     }
-    switchView("home");
+    switchView("home", { fromPopstate: Boolean(fromPopstate) });
   }
 
   const IS_IOS =
@@ -1080,16 +1141,42 @@
     });
   }
 
+  function joinDictationText(base, addition) {
+    if (!addition) return base;
+    if (!base) return addition;
+    if (/[\s\n]$/.test(base) || /^\n/.test(addition)) {
+      return base + addition;
+    }
+    return base + " " + addition;
+  }
+
   function insertTextAtPad(addition) {
-    const base =
+    const rawBase =
       state.dictation.status === "idle"
         ? el.transcriptInput.value
         : state.dictation.committedText;
+    const base = addition.startsWith("\n")
+      ? rawBase.replace(/[ \t]+$/, "")
+      : rawBase;
     const next = base + addition;
     state.dictation.committedText = next;
     el.transcriptInput.value = next;
     el.transcriptInput.scrollTop = el.transcriptInput.scrollHeight;
     updateManualSaveVisibility();
+  }
+
+  function resolveCustomCommandOutput(rawOutput) {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    const hh = String(now.getHours()).padStart(2, "0");
+    const min = String(now.getMinutes()).padStart(2, "0");
+
+    return String(rawOutput || "")
+      .replace(/\\n/g, "\n")
+      .replace(/\{\{오늘날짜\}\}/g, `${yyyy}-${mm}-${dd}`)
+      .replace(/\{\{현재시각\}\}/g, `${hh}:${min}`);
   }
 
   function executeVoiceAction(action) {
@@ -1186,10 +1273,33 @@
         const prefix = cleaned
           .slice(0, cutOrigPos)
           .replace(/[\s,·]+$/g, "")
-          .trim();
+          .replace(/^[ \t]+/, "");
         return { action: key, prefix };
       }
     }
+
+    // 기본 12종에 매칭되지 않으면 사용자 추가 명령어 검사 (긴 호출어 우선)
+    const customCandidates = (Array.isArray(state.customCommands) ? state.customCommands : [])
+      .map((cmd) => ({
+        cmd,
+        compactTrigger: String(cmd.trigger || "").replace(/[\s.,?!~…·。，！？]+/g, ""),
+      }))
+      .filter((c) => c.compactTrigger.length > 0)
+      .sort((a, b) => b.compactTrigger.length - a.compactTrigger.length);
+
+    for (let i = 0; i < customCandidates.length; i += 1) {
+      const { cmd, compactTrigger } = customCandidates[i];
+      if (compact.endsWith(compactTrigger)) {
+        const startCompactPos = compact.length - compactTrigger.length;
+        const cutOrigPos = startCompactPos === 0 ? 0 : origIdx[startCompactPos];
+        const prefix = cleaned
+          .slice(0, cutOrigPos)
+          .replace(/[\s,·]+$/g, "")
+          .replace(/^[ \t]+/, "");
+        return { action: "custom", customCmd: cmd, prefix };
+      }
+    }
+
     return null;
   }
 
@@ -1279,17 +1389,13 @@
       }
       const formattedInterim = applyInlineFormatCommands(interim);
       const cleanInterim = state.dictation.committedText.endsWith("\n")
-        ? formattedInterim.replace(/^\s+/, "")
+        ? formattedInterim.replace(/^[ \t]+/, "")
         : formattedInterim;
       state.dictation.interimText = cleanInterim;
-      const sep =
-        cleanInterim &&
-        state.dictation.committedText &&
-        !/[\s\n]$/.test(state.dictation.committedText) &&
-        !/^\n/.test(cleanInterim)
-          ? " "
-          : "";
-      el.transcriptInput.value = state.dictation.committedText + sep + cleanInterim;
+      el.transcriptInput.value = joinDictationText(
+        state.dictation.committedText,
+        cleanInterim
+      );
       el.transcriptInput.scrollTop = el.transcriptInput.scrollHeight;
     };
 
@@ -1381,28 +1487,43 @@
     const cmd = matchVoiceCommand(piece);
     if (cmd) {
       if (cmd.prefix) {
-        const formattedPrefix = applyInlineFormatCommands(cmd.prefix);
-        const sep =
-          state.dictation.committedText &&
-          !/[\s\n]$/.test(state.dictation.committedText) &&
-          !/^\n/.test(formattedPrefix)
-            ? " "
-            : "";
-        state.dictation.committedText += sep + formattedPrefix;
+        let formattedPrefix = applyInlineFormatCommands(cmd.prefix);
+        if (state.dictation.committedText.endsWith("\n")) {
+          formattedPrefix = formattedPrefix.replace(/^[ \t]+/, "");
+        }
+        state.dictation.committedText = joinDictationText(
+          state.dictation.committedText,
+          formattedPrefix
+        );
         el.transcriptInput.value = state.dictation.committedText;
       }
-      executeVoiceAction(cmd.action);
+      if (cmd.action === "custom" && cmd.customCmd) {
+        const resolved = resolveCustomCommandOutput(cmd.customCmd.output);
+        if (resolved) {
+          const base = resolved.startsWith("\n")
+            ? state.dictation.committedText.replace(/[ \t]+$/, "")
+            : state.dictation.committedText;
+          const next = joinDictationText(base, resolved);
+          state.dictation.committedText = next;
+          el.transcriptInput.value = next;
+          el.transcriptInput.scrollTop = el.transcriptInput.scrollHeight;
+          updateManualSaveVisibility();
+        }
+      } else {
+        executeVoiceAction(cmd.action);
+      }
       return true;
     }
-    const cleaned = formatSegmentText(piece);
+    let cleaned = formatSegmentText(piece);
     if (cleaned) {
-      const sep =
-        state.dictation.committedText &&
-        !/[\s\n]$/.test(state.dictation.committedText) &&
-        !/^\n/.test(cleaned)
-          ? " "
-          : "";
-      state.dictation.committedText += sep + cleaned;
+      if (state.dictation.committedText.endsWith("\n")) {
+        cleaned = cleaned.replace(/^[ \t]+/, "");
+      }
+      state.dictation.committedText = joinDictationText(
+        state.dictation.committedText,
+        cleaned
+      );
+      el.transcriptInput.value = state.dictation.committedText;
     }
     return false;
   }
@@ -1689,7 +1810,71 @@
 
     renderSettingsCategories();
     renderVoiceCmdGroups();
+    renderCustomCommandsList();
     renderReplacementsList();
+  }
+
+  function showCustomCmdSavedNotice() {
+    if (!el.customCmdSavedMsg) return;
+    el.customCmdSavedMsg.hidden = false;
+    clearTimeout(el.customCmdSavedMsg._t);
+    el.customCmdSavedMsg._t = setTimeout(() => {
+      el.customCmdSavedMsg.hidden = true;
+    }, 1800);
+  }
+
+  function addCustomCommand(trigger, output) {
+    const cleanTrigger = String(trigger || "").trim();
+    const rawOutput = String(output || "");
+    if (!cleanTrigger || !rawOutput.trim()) return;
+    const now = Date.now();
+    const existing = state.customCommands.find((c) => c.trigger === cleanTrigger);
+    if (existing) {
+      existing.output = rawOutput;
+      existing.updatedAt = now;
+    } else {
+      state.customCommands.unshift({
+        id: "ccmd-" + now + "-" + Math.random().toString(36).slice(2, 6),
+        trigger: cleanTrigger,
+        output: rawOutput,
+        updatedAt: now,
+      });
+    }
+    saveJSON(STORAGE_KEYS.customCommands, state.customCommands);
+    renderCustomCommandsList();
+    showCustomCmdSavedNotice();
+  }
+
+  function renderCustomCommandsList() {
+    if (!el.customCmdList) return;
+    el.customCmdList.innerHTML = "";
+    if (!Array.isArray(state.customCommands) || state.customCommands.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "body-sm muted";
+      empty.textContent = "등록된 추가 명령어가 없습니다.";
+      el.customCmdList.appendChild(empty);
+      return;
+    }
+    state.customCommands.forEach((cmd) => {
+      const chip = document.createElement("span");
+      chip.className = "replacement-chip";
+      const label = document.createElement("span");
+      label.textContent = `"${cmd.trigger}" → ${cmd.output}`;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "replacement-chip-remove";
+      del.setAttribute("aria-label", `${cmd.trigger} 추가 명령어 삭제`);
+      del.innerHTML = '<span class="material-symbols-outlined icon-xs" aria-hidden="true">close</span>';
+      del.addEventListener("click", () => {
+        state.customCommands = state.customCommands.filter((c) => c.id !== cmd.id);
+        saveJSON(STORAGE_KEYS.customCommands, state.customCommands);
+        renderCustomCommandsList();
+        showCustomCmdSavedNotice();
+      });
+      chip.appendChild(label);
+      chip.appendChild(del);
+      el.customCmdList.appendChild(chip);
+    });
   }
 
   function renderReplacementsList() {
@@ -1860,9 +2045,21 @@
       el.headerBackHomeBtn.addEventListener("click", navigateHomeFromHeader);
     }
     el.navHomeBtn.addEventListener("click", () => switchView("home"));
+    if (el.navGuideBtn) {
+      el.navGuideBtn.addEventListener("click", () => switchView("guide"));
+    }
     el.navSettingsBtn.addEventListener("click", () => switchView("settings"));
+    if (el.desktopGuideBtn) {
+      el.desktopGuideBtn.addEventListener("click", () => switchView("guide"));
+    }
     el.desktopSettingsBtn.addEventListener("click", () => switchView("settings"));
     el.settingsBackBtn.addEventListener("click", () => switchView("home"));
+    if (el.guideBackBtn) {
+      el.guideBackBtn.addEventListener("click", () => switchView("home"));
+    }
+    if (el.settingsOpenGuideBtn) {
+      el.settingsOpenGuideBtn.addEventListener("click", () => switchView("guide"));
+    }
     el.padCatSettingsLink.addEventListener("click", () => switchView("settings"));
 
     // Search
@@ -2021,17 +2218,33 @@
       el.detailToListBtn.addEventListener("click", () => closeNoteModal(false));
     }
     window.addEventListener("popstate", (e) => {
+      const path = window.location.pathname || "/";
       const st = e.state;
-      if (st && st.view === "detail" && st.noteId) {
-        const exists = state.notes.some((n) => n.id === st.noteId);
-        if (exists) {
-          openNoteModal(st.noteId, true);
+
+      if (path.startsWith("/note/") || (st && st.view === "detail" && st.noteId)) {
+        const noteIdFromPath = path.startsWith("/note/")
+          ? decodeURIComponent(path.slice("/note/".length))
+          : "";
+        const targetId = noteIdFromPath || (st && st.noteId);
+        if (targetId && state.notes.some((n) => n.id === targetId)) {
+          openNoteModal(targetId, true);
           return;
         }
+        state.modalNoteId = null;
+        switchView("home", { fromPopstate: true, replace: true });
+        return;
       }
-      if (state.view === "detail") {
-        closeNoteModal(true);
+
+      state.modalNoteId = null;
+      if (path === "/settings" || (st && st.view === "settings")) {
+        switchView("settings", { fromPopstate: true });
+        return;
       }
+      if (path === "/guide" || (st && st.view === "guide")) {
+        switchView("guide", { fromPopstate: true });
+        return;
+      }
+      switchView("home", { fromPopstate: true });
     });
     el.modalBodyInput.addEventListener("input", () => {
       el.modalCharCount.textContent = `${el.modalBodyInput.value.length}자`;
@@ -2131,6 +2344,28 @@
       renderSettings();
       queueCloudSync();
     });
+
+    if (el.customCmdAddForm) {
+      el.customCmdAddForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const trigger = el.customCmdTriggerInput ? el.customCmdTriggerInput.value.trim() : "";
+        const output = el.customCmdOutputInput ? el.customCmdOutputInput.value : "";
+        if (!trigger || !output.trim()) return;
+        addCustomCommand(trigger, output);
+        if (el.customCmdTriggerInput) el.customCmdTriggerInput.value = "";
+        if (el.customCmdOutputInput) el.customCmdOutputInput.value = "";
+      });
+    }
+
+    if (el.customCmdSection) {
+      el.customCmdSection.querySelectorAll(".btn-suggest[data-custom-trigger]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const trigger = btn.getAttribute("data-custom-trigger") || "";
+          const output = btn.getAttribute("data-custom-output") || "";
+          addCustomCommand(trigger, output);
+        });
+      });
+    }
 
     if (el.replacementAddForm) {
       el.replacementAddForm.addEventListener("submit", (e) => {
@@ -2315,6 +2550,7 @@
         state.selectedNoteId = null;
         state.modalNoteId = null;
         state.voiceCommands = Object.assign({}, DEFAULT_VOICE_COMMANDS, { updatedAt: 0 });
+        state.customCommands = [];
         state.prefs = { autoSave: false, wakeLock: true, darkMode: false, updatedAt: 0 };
         state.replacements = [];
         state.deletedReplacementIds = [];
@@ -2962,6 +3198,29 @@
     }
   }
 
+  /* ---------- Initial Route ---------- */
+  function resolveInitialRoute() {
+    const path = window.location.pathname || "/";
+    if (path === "/settings") {
+      switchView("settings", { replace: true });
+      return;
+    }
+    if (path === "/guide") {
+      switchView("guide", { replace: true });
+      return;
+    }
+    if (path.startsWith("/note/")) {
+      const targetId = decodeURIComponent(path.slice("/note/".length));
+      if (targetId && state.notes.some((n) => n.id === targetId)) {
+        openNoteModal(targetId, true);
+        return;
+      }
+      switchView("home", { replace: true });
+      return;
+    }
+    switchView("home", { replace: true });
+  }
+
   /* ---------- Init ---------- */
   function initApp() {
     setupTouchZoomGuard();
@@ -2976,6 +3235,7 @@
     renderNotesList();
     renderDesktopEditor();
     bindEvents();
+    resolveInitialRoute();
     initCloudSync();
 
     try {

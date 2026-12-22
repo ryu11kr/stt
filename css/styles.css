@@ -648,7 +648,8 @@ a:focus-visible {
 
 /* Main Containers */
 .main-workspace,
-.main-settings {
+.main-settings,
+.main-guide {
   flex: 1;
   width: 100%;
   max-width: 448px;
@@ -1081,7 +1082,8 @@ a:focus-visible {
   padding: var(--gutter-xl);
 }
 
-.main-settings {
+.main-settings,
+.main-guide {
   display: flex;
   flex-direction: column;
   gap: var(--gutter-xl);
@@ -1396,6 +1398,72 @@ a:focus-visible {
   gap: var(--gutter-md);
 }
 
+.custom-cmd-editor {
+  padding-top: var(--gutter-md);
+  border-top: 1px solid var(--outline-variant);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-md);
+}
+
+.custom-cmd-editor code,
+.guide-list code,
+.guide-faq-item code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-container);
+  color: var(--primary);
+}
+
+.guide-cmd-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--gutter-md);
+}
+
+.guide-cmd-group {
+  padding: var(--gutter-md);
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-sm);
+}
+
+.guide-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--on-surface-variant);
+}
+
+.guide-list strong {
+  color: var(--on-surface);
+}
+
+.guide-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-md);
+}
+
+.guide-faq-item {
+  padding: var(--gutter-md);
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-xs);
+}
+
 .inline-actions {
   display: flex;
   align-items: center;
@@ -1466,7 +1534,7 @@ a:focus-visible {
   border-top: 1px solid var(--outline-variant);
   padding: 8px var(--page-margin) calc(8px + env(safe-area-inset-bottom));
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: var(--gutter-sm);
 }
 
@@ -2145,9 +2213,14 @@ html.dark .env-guide-status-box.is-warn .env-guide-pill {
     flex-wrap: wrap;
   }
 
-  .main-settings {
+  .main-settings,
+  .main-guide {
     max-width: 760px;
     padding: var(--gutter-xl) var(--page-margin) var(--section);
+  }
+
+  .guide-cmd-grid {
+    grid-template-columns: 1fr 1fr;
   }
 
   .settings-header-bar {
