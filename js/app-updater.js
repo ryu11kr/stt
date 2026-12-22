@@ -215,11 +215,22 @@
         }
       }
 
-      setInterval(checkForUpdates, isLocalDev ? 3000 : 30000);
-      window.addEventListener("focus", checkForUpdates);
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") checkForUpdates();
+      const MIN_CHECK_GAP_MS = 60 * 1000;
+      let lastCheckAt = 0;
+      const gatedCheck = () => {
+        if (document.visibilityState !== "visible") return;
+        if (!isLocalDev && Date.now() - lastCheckAt < MIN_CHECK_GAP_MS) return;
+        lastCheckAt = Date.now();
+        checkForUpdates().catch(() => {});
+      };
+
+      setInterval(gatedCheck, isLocalDev ? 3000 : 5 * 60 * 1000);
+      window.addEventListener("focus", gatedCheck);
+      document.addEventListener("visibilitychange", gatedCheck);
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted || document.visibilityState === "visible") gatedCheck();
       });
+      window.addEventListener("online", gatedCheck);
     })();
   }
 

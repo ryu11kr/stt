@@ -124,7 +124,7 @@
 
   async function init() {
     try {
-      const cfgRes = await fetch("./cloud-sync.config.json", { cache: "no-store" });
+      const cfgRes = await fetch("./cloud-sync.config.json");
       if (cfgRes.ok) {
         const cfg = await cfgRes.json();
         cloudState.config = Object.assign({}, cloudState.config, cfg);
