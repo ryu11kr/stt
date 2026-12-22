@@ -5,6 +5,7 @@
     notes: "badacheop_notes_v1",
     deletedNoteIds: "badacheop_deleted_note_ids_v1",
     deletedReplacementIds: "badacheop_deleted_replacement_ids_v1",
+    deletedCustomCommandIds: "badacheop_deleted_custom_command_ids_v1",
     deletedCategories: "badacheop_deleted_categories_v1",
     categoriesResetAt: "badacheop_categories_reset_at_v1",
     categories: "badacheop_categories",
@@ -148,6 +149,7 @@
     replacements: window.BadacheopTextCorrector ? window.BadacheopTextCorrector.loadReplacements() : [],
     deletedNoteIds: loadJSON(STORAGE_KEYS.deletedNoteIds, []),
     deletedReplacementIds: loadJSON(STORAGE_KEYS.deletedReplacementIds, []),
+    deletedCustomCommandIds: loadJSON(STORAGE_KEYS.deletedCustomCommandIds, []),
     deletedCategories: loadJSON(STORAGE_KEYS.deletedCategories, []),
     categoriesResetAt: Number(loadJSON(STORAGE_KEYS.categoriesResetAt, 0)) || 0,
     recordCategory: "",
@@ -1843,6 +1845,7 @@
     saveJSON(STORAGE_KEYS.customCommands, state.customCommands);
     renderCustomCommandsList();
     showCustomCmdSavedNotice();
+    queueCloudSync();
   }
 
   function renderCustomCommandsList() {
@@ -1866,10 +1869,12 @@
       del.setAttribute("aria-label", `${cmd.trigger} 추가 명령어 삭제`);
       del.innerHTML = '<span class="material-symbols-outlined icon-xs" aria-hidden="true">close</span>';
       del.addEventListener("click", () => {
+        recordDeletedCustomCommandId(cmd.id);
         state.customCommands = state.customCommands.filter((c) => c.id !== cmd.id);
         saveJSON(STORAGE_KEYS.customCommands, state.customCommands);
         renderCustomCommandsList();
         showCustomCmdSavedNotice();
+        queueCloudSync();
       });
       chip.appendChild(label);
       chip.appendChild(del);
@@ -2474,6 +2479,8 @@
         notes: state.notes,
         categories: state.categories,
         voiceCommands: state.voiceCommands,
+        customCommands: state.customCommands,
+        replacements: state.replacements,
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], {
         type: "application/json;charset=utf-8",
@@ -2504,6 +2511,20 @@
           if (Array.isArray(data.categories) && data.categories.length > 0) {
             state.categories = data.categories;
             saveJSON(STORAGE_KEYS.categories, state.categories);
+          }
+          if (Array.isArray(data.customCommands)) {
+            state.customCommands = data.customCommands
+              .map(normalizeCustomCommand)
+              .filter(Boolean);
+            saveJSON(STORAGE_KEYS.customCommands, state.customCommands);
+          }
+          if (Array.isArray(data.replacements)) {
+            state.replacements = data.replacements
+              .map(normalizeReplacementRule)
+              .filter(Boolean);
+            if (window.BadacheopTextCorrector) {
+              window.BadacheopTextCorrector.saveReplacements(state.replacements);
+            }
           }
           renderRecordCategories();
           renderFilterChips();
@@ -2554,9 +2575,11 @@
         state.prefs = { autoSave: false, wakeLock: true, darkMode: false, updatedAt: 0 };
         state.replacements = [];
         state.deletedReplacementIds = [];
+        state.deletedCustomCommandIds = [];
         state.deletedCategories = [];
         state.categoriesResetAt = 0;
         saveJSON(STORAGE_KEYS.deletedReplacementIds, []);
+        saveJSON(STORAGE_KEYS.deletedCustomCommandIds, []);
         saveJSON(STORAGE_KEYS.deletedCategories, []);
         saveJSON(STORAGE_KEYS.categoriesResetAt, 0);
         if (window.BadacheopTextCorrector) {
@@ -2769,6 +2792,15 @@
     }
   }
 
+  function recordDeletedCustomCommandId(id) {
+    if (!id) return;
+    if (!Array.isArray(state.deletedCustomCommandIds)) state.deletedCustomCommandIds = [];
+    if (!state.deletedCustomCommandIds.includes(id)) {
+      state.deletedCustomCommandIds.push(id);
+      saveJSON(STORAGE_KEYS.deletedCustomCommandIds, state.deletedCustomCommandIds);
+    }
+  }
+
   function recordDeletedCategory(name) {
     const trimmed = String(name || "").trim();
     if (!trimmed) return;
@@ -2803,6 +2835,10 @@
       deletedCategories: Array.isArray(state.deletedCategories) ? state.deletedCategories : [],
       categoriesResetAt: Number(state.categoriesResetAt || 0) || 0,
       voiceCommands: state.voiceCommands || Object.assign({}, DEFAULT_VOICE_COMMANDS, { updatedAt: 0 }),
+      customCommands: Array.isArray(state.customCommands) ? state.customCommands : [],
+      deletedCustomCommandIds: Array.isArray(state.deletedCustomCommandIds)
+        ? state.deletedCustomCommandIds
+        : [],
       prefs: state.prefs || { autoSave: false, wakeLock: true, darkMode: false, updatedAt: 0 },
       deletedNoteIds: Array.isArray(state.deletedNoteIds) ? state.deletedNoteIds : [],
       replacements: Array.isArray(state.replacements) ? state.replacements : [],
@@ -2821,6 +2857,19 @@
       id: String(item.id || "rep-" + Math.random().toString(36).slice(2, 8)),
       from,
       to,
+      updatedAt: Number(item.updatedAt || 0) || 0,
+    };
+  }
+
+  function normalizeCustomCommand(item) {
+    if (!item || typeof item.trigger !== "string" || typeof item.output !== "string") return null;
+    const trigger = item.trigger.trim();
+    const output = item.output;
+    if (!trigger || !output.trim()) return null;
+    return {
+      id: String(item.id || "ccmd-" + Math.random().toString(36).slice(2, 8)),
+      trigger,
+      output,
       updatedAt: Number(item.updatedAt || 0) || 0,
     };
   }
@@ -2981,12 +3030,52 @@
       (a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)
     );
 
+    const deletedCustomCmdSet = new Set([
+      ...(Array.isArray(localPayload.deletedCustomCommandIds)
+        ? localPayload.deletedCustomCommandIds
+        : []),
+      ...(Array.isArray(remote.deletedCustomCommandIds) ? remote.deletedCustomCommandIds : []),
+    ]);
+
+    const ccmdById = new Map();
+    const remoteCcmds = Array.isArray(remote.customCommands) ? remote.customCommands : [];
+    const localCcmds = Array.isArray(localPayload.customCommands) ? localPayload.customCommands : [];
+
+    remoteCcmds.forEach((raw) => {
+      const cmd = normalizeCustomCommand(raw);
+      if (!cmd || deletedCustomCmdSet.has(cmd.id)) return;
+      ccmdById.set(cmd.id, cmd);
+    });
+
+    localCcmds.forEach((raw) => {
+      const cmd = normalizeCustomCommand(raw);
+      if (!cmd || deletedCustomCmdSet.has(cmd.id)) return;
+      const existing = ccmdById.get(cmd.id);
+      if (!existing || cmd.updatedAt >= existing.updatedAt) {
+        ccmdById.set(cmd.id, cmd);
+      }
+    });
+
+    const ccmdByTrigger = new Map();
+    ccmdById.forEach((cmd) => {
+      const existing = ccmdByTrigger.get(cmd.trigger);
+      if (!existing || cmd.updatedAt >= existing.updatedAt) {
+        ccmdByTrigger.set(cmd.trigger, cmd);
+      }
+    });
+
+    const customCommands = Array.from(ccmdByTrigger.values()).sort(
+      (a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)
+    );
+
     return {
       notes,
       categories,
       deletedCategories: Array.from(deletedCatSet),
       categoriesResetAt,
       voiceCommands,
+      customCommands,
+      deletedCustomCommandIds: Array.from(deletedCustomCmdSet),
       prefs,
       deletedNoteIds: Array.from(deletedSet),
       replacements,
@@ -3015,6 +3104,14 @@
 
     state.voiceCommands = merged.voiceCommands;
     saveJSON(STORAGE_KEYS.voiceCommands, state.voiceCommands);
+
+    state.customCommands = Array.isArray(merged.customCommands) ? merged.customCommands : [];
+    saveJSON(STORAGE_KEYS.customCommands, state.customCommands);
+
+    state.deletedCustomCommandIds = Array.isArray(merged.deletedCustomCommandIds)
+      ? merged.deletedCustomCommandIds
+      : [];
+    saveJSON(STORAGE_KEYS.deletedCustomCommandIds, state.deletedCustomCommandIds);
 
     if (merged.prefs && typeof merged.prefs === "object") {
       state.prefs = merged.prefs;
@@ -3057,6 +3154,8 @@
         merged.deletedNoteIds.length > 0 ||
         merged.replacements.length > 0 ||
         merged.deletedReplacementIds.length > 0 ||
+        merged.customCommands.length > 0 ||
+        merged.deletedCustomCommandIds.length > 0 ||
         merged.deletedCategories.length > 0 ||
         Number(merged.categoriesResetAt || 0) > 0 ||
         Number((merged.voiceCommands && merged.voiceCommands.updatedAt) || 0) > 0 ||
@@ -3089,6 +3188,14 @@
       const remoteRepDel = new Set(
         Array.isArray(remote.deletedReplacementIds) ? remote.deletedReplacementIds : []
       );
+      const remoteCcmdMap = new Map(
+        (Array.isArray(remote.customCommands) ? remote.customCommands : [])
+          .filter((c) => c && c.id)
+          .map((c) => [c.id, c])
+      );
+      const remoteCcmdDel = new Set(
+        Array.isArray(remote.deletedCustomCommandIds) ? remote.deletedCustomCommandIds : []
+      );
       const remoteVcTs = Number((remote.voiceCommands && remote.voiceCommands.updatedAt) || 0);
       const mergedVcTs = Number((merged.voiceCommands && merged.voiceCommands.updatedAt) || 0);
       const remotePrefsTs = Number((remote.prefs && remote.prefs.updatedAt) || 0);
@@ -3108,7 +3215,16 @@
           const prev = remoteRepMap.get(r.id);
           return !prev || prev.to !== r.to || Number(r.updatedAt || 0) > Number(prev.updatedAt || 0);
         }) ||
-        merged.deletedReplacementIds.some((id) => !remoteRepDel.has(id));
+        merged.deletedReplacementIds.some((id) => !remoteRepDel.has(id)) ||
+        merged.customCommands.some((c) => {
+          const prev = remoteCcmdMap.get(c.id);
+          return (
+            !prev ||
+            prev.output !== c.output ||
+            Number(c.updatedAt || 0) > Number(prev.updatedAt || 0)
+          );
+        }) ||
+        merged.deletedCustomCommandIds.some((id) => !remoteCcmdDel.has(id));
       if (hasLocalAdditions) {
         await window.BadacheopCloudSync.uploadPayload(merged);
       }
@@ -3143,35 +3259,59 @@
       });
     }
 
-    if (el.cloudUploadBtn) {
-      el.cloudUploadBtn.addEventListener("click", async () => {
-        try {
-          const next = await syncNonDestructive({ pushToCloud: true });
-          renderCloudSyncUI(next);
-        } catch (err) {
-          renderCloudSyncUI(window.BadacheopCloudSync.getSnapshot());
-          if (el.cloudSyncMsg) {
-            el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
-            el.cloudSyncMsg.classList.add("error-text");
-            el.cloudSyncMsg.hidden = false;
-          }
+    const MANUAL_SYNC_COOLDOWN_MS = 5000;
+    let manualSyncInFlight = false;
+    let lastManualSyncAt = 0;
+
+    async function runManualCloudSync(pushToCloud) {
+      if (manualSyncInFlight) return;
+      const elapsed = Date.now() - lastManualSyncAt;
+      if (lastManualSyncAt > 0 && elapsed < MANUAL_SYNC_COOLDOWN_MS) {
+        const remainSec = Math.ceil((MANUAL_SYNC_COOLDOWN_MS - elapsed) / 1000);
+        if (el.cloudSyncMsg) {
+          el.cloudSyncMsg.textContent = `잠시 후 다시 시도해 주세요. (${remainSec}초)`;
+          el.cloudSyncMsg.classList.remove("error-text");
+          el.cloudSyncMsg.hidden = false;
         }
+        return;
+      }
+
+      manualSyncInFlight = true;
+      if (el.cloudUploadBtn) el.cloudUploadBtn.disabled = true;
+      if (el.cloudDownloadBtn) el.cloudDownloadBtn.disabled = true;
+      if (el.cloudSyncMsg) {
+        el.cloudSyncMsg.textContent = pushToCloud ? "클라우드에 올리는 중..." : "클라우드에서 내려받는 중...";
+        el.cloudSyncMsg.classList.remove("error-text");
+        el.cloudSyncMsg.hidden = false;
+      }
+
+      try {
+        const next = await syncNonDestructive({ pushToCloud });
+        lastManualSyncAt = Date.now();
+        renderCloudSyncUI(next);
+      } catch (err) {
+        renderCloudSyncUI(window.BadacheopCloudSync.getSnapshot());
+        if (el.cloudSyncMsg) {
+          el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
+          el.cloudSyncMsg.classList.add("error-text");
+          el.cloudSyncMsg.hidden = false;
+        }
+      } finally {
+        manualSyncInFlight = false;
+        if (el.cloudUploadBtn) el.cloudUploadBtn.disabled = false;
+        if (el.cloudDownloadBtn) el.cloudDownloadBtn.disabled = false;
+      }
+    }
+
+    if (el.cloudUploadBtn) {
+      el.cloudUploadBtn.addEventListener("click", () => {
+        void runManualCloudSync(true);
       });
     }
 
     if (el.cloudDownloadBtn) {
-      el.cloudDownloadBtn.addEventListener("click", async () => {
-        try {
-          const next = await syncNonDestructive({ pushToCloud: false });
-          renderCloudSyncUI(next);
-        } catch (err) {
-          renderCloudSyncUI(window.BadacheopCloudSync.getSnapshot());
-          if (el.cloudSyncMsg) {
-            el.cloudSyncMsg.textContent = err instanceof Error ? err.message : String(err);
-            el.cloudSyncMsg.classList.add("error-text");
-            el.cloudSyncMsg.hidden = false;
-          }
-        }
+      el.cloudDownloadBtn.addEventListener("click", () => {
+        void runManualCloudSync(false);
       });
     }
 
