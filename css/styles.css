@@ -2162,6 +2162,19 @@ html.dark .env-guide-status-box.is-warn .env-guide-pill {
   gap: var(--gutter-md);
 }
 
+@media (max-width: 639px) {
+  .detail-delete-idle {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .detail-delete-idle > button,
+  .detail-delete-idle > a {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 /* Responsive Visibility */
 .desktop-only-inline,
 .desktop-only-block,
