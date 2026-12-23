@@ -7,6 +7,7 @@ const CACHE_NAME = `${CACHE_PREFIX}-${build}`;
 const APP_SHELL = [
   "./",
   "./index.html",
+  "./guide/index.html",
   "./offline.html",
   "./privacy.html",
   "./terms.html",
@@ -87,6 +88,11 @@ async function networkFirst(request) {
     const cached = await caches.match(request);
     if (cached) return cached;
     if (request.mode === "navigate") {
+      const url = new URL(request.url);
+      if (url.pathname === "/guide" || url.pathname === "/guide/" || url.pathname === "/guide/index.html") {
+        const guideCached = await caches.match("./guide/index.html");
+        if (guideCached) return guideCached;
+      }
       const indexCached = await caches.match("./index.html");
       if (indexCached) return indexCached;
     }

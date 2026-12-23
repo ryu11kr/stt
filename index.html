@@ -162,11 +162,11 @@
               <span>작업실</span>
             </button>
 
-            <button id="desktop-guide-btn" type="button" class="btn-secondary desktop-only-inline"
+            <a id="desktop-guide-btn" href="/guide" class="btn-secondary desktop-only-inline"
               aria-label="사용 가이드 보기">
               <span class="material-symbols-outlined icon-md" aria-hidden="true">menu_book</span>
               <span>가이드</span>
-            </button>
+            </a>
 
             <button id="desktop-settings-btn" type="button" class="btn-secondary desktop-only-inline"
               aria-label="카테고리 및 앱 설정">
@@ -807,10 +807,10 @@
             <h2 id="settings-guide-heading" class="title-md">사용 가이드 · 명령어 안내</h2>
             <p class="body-md muted">기본 12종 음성 명령어, 나만의 추가 명령어 활용법, 기기별 권장 브라우저를 한눈에 확인하세요.</p>
           </div>
-          <button id="settings-open-guide-btn" type="button" class="btn-secondary-sm shrink-0">
+          <a id="settings-open-guide-btn" href="/guide" class="btn-secondary-sm shrink-0">
             <span class="material-symbols-outlined icon-sm" aria-hidden="true">menu_book</span>
             <span>가이드 열기</span>
-          </button>
+          </a>
         </div>
       </section>
 
@@ -820,134 +820,6 @@
         <span class="muted" aria-hidden="true">·</span>
         <a href="/terms.html" class="link-inline">이용 안내</a>
       </footer>
-    </main>
-
-    <!-- VIEW 2.5: User Guide (/guide) -->
-    <main id="view-guide" class="main-guide" hidden>
-      <div class="settings-header-bar desktop-only-flex">
-        <button id="guide-back-btn" type="button" class="btn-secondary-sm">
-          <span class="material-symbols-outlined icon-sm" aria-hidden="true">arrow_back</span>
-          <span>작업실로 돌아가기</span>
-        </button>
-        <h2 class="headline-md">받아첩 사용 가이드</h2>
-      </div>
-
-      <!-- 1. 기본 음성 명령어 12종 -->
-      <section aria-labelledby="guide-cmds-heading" class="card settings-card">
-        <div class="card-head-block">
-          <h2 id="guide-cmds-heading" class="headline-md">1. 가능한 기본 음성 명령어 (12종)</h2>
-          <p class="body-md muted">
-            받아쓰기 중 문장 끝에서 호출어를 말하면 즉시 실행됩니다. 설정 화면에서 호출어를 원하는 말로 바꿀 수 있습니다.
-          </p>
-        </div>
-
-        <div class="guide-cmd-grid">
-          <div class="guide-cmd-group">
-            <h3 class="label-lg primary-text">문장 · 편집 (7종)</h3>
-            <ul class="guide-list">
-              <li><strong>줄바꿈</strong> — 다음 줄 첫 칸으로 이동 (예: <code>오늘 회의 요약 줄바꿈</code>)</li>
-              <li><strong>문단 나누기</strong> — 빈 줄을 하나 넣어 새 문단 시작</li>
-              <li><strong>마침표</strong> — 문장 끝에 <code>. </code> 입력</li>
-              <li><strong>쉼표</strong> — 문장 끝에 <code>, </code> 입력</li>
-              <li><strong>물음표</strong> — 문장 끝에 <code>? </code> 입력</li>
-              <li><strong>방금 지워</strong> — 가장 마지막 줄 삭제</li>
-              <li><strong>전체 지우기</strong> — 현재 메모장 내용 모두 비우기</li>
-            </ul>
-          </div>
-
-          <div class="guide-cmd-group">
-            <h3 class="label-lg primary-text">녹음 · 분류 제어 (5종)</h3>
-            <ul class="guide-list">
-              <li><strong>일시정지</strong> — 받아쓰기를 잠시 멈춤 (마이크 대기)</li>
-              <li><strong>계속하기</strong> — 일시정지 상태에서 다시 받아쓰기 재개</li>
-              <li><strong>저장하고 종료</strong> — 받아쓰기를 끝내고 메모 저장</li>
-              <li><strong>녹음 취소</strong> — 현재 내용을 저장하지 않고 취소</li>
-              <li><strong>카테고리 전환</strong> — 다음 카테고리로 즉시 변경</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <!-- 2. 단어 자동 교정 사전 & 나만의 추가 명령어 -->
-      <section aria-labelledby="guide-custom-heading" class="card settings-card">
-        <div class="card-head-block">
-          <h2 id="guide-custom-heading" class="headline-md">2. 단어 자동 교정 사전 &amp; 나만의 추가 명령어</h2>
-          <p class="body-md muted">
-            자주 틀리는 단어는 자동으로 고치고, 반복해서 쓰는 서명·글머리·날짜는 말 한마디로 본문에 끼워 넣으세요.
-          </p>
-        </div>
-
-        <div class="guide-faq-list">
-          <div class="guide-faq-item">
-            <h3 class="title-md">단어 자동 교정 사전</h3>
-            <p class="body-md muted">
-              설정 → <strong>단어 자동 교정 사전</strong>에 <code>바다첩 → 받아첩</code>처럼 등록하면 받아쓰기 확정 시 유사 발음·조사(은/는, 이/가, 을/를)까지 함께
-              교정합니다.
-            </p>
-          </div>
-          <div class="guide-faq-item">
-            <h3 class="title-md">나만의 추가 명령어 (텍스트 전용)</h3>
-            <p class="body-md muted">
-              설정 → <strong>나만의 추가 명령어</strong>에서 추천 칩(<code>글머리 (•)</code>, <code>구분선 (---)</code>, <code>오늘 날짜</code>,
-              <code>현재 시각</code>)이나 직접 입력한 상용구를 등록할 수 있습니다.
-            </p>
-            <p class="body-md muted">
-              <code>{{오늘날짜}}</code>는 <code>YYYY-MM-DD</code>, <code>{{현재시각}}</code>은 <code>HH:MM</code>,
-              <code>\n</code>은 실제 줄바꿈으로 치환되어 순수 텍스트 메모에 바로 이어 붙습니다.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <!-- 3. 음성 명령어로 불가능한 것과 이유 -->
-      <section aria-labelledby="guide-limits-heading" class="card settings-card">
-        <div class="card-head-block">
-          <h2 id="guide-limits-heading" class="headline-md">3. 음성 명령어로 불가능한 것과 이유</h2>
-          <p class="body-md muted">
-            웹 브라우저의 보안 정책과 실시간 스트리밍 구조상 아래 기능은 지원되지 않습니다.
-          </p>
-        </div>
-
-        <ul class="guide-list">
-          <li>
-            <strong>OS 화면 밝기 조절 · 다른 앱 실행</strong> — 웹앱(PWA)은 브라우저 보안 샌드박스 안에서 동작하므로 기기 시스템 설정이나 외부 앱을 제어할 수 없습니다.
-          </li>
-          <li>
-            <strong>화면이 꺼진 상태·백그라운드 녹음</strong> — 모바일 브라우저는 화면이 꺼지거나 다른 앱으로 전환되면 마이크 접근을 자동으로 중단합니다. 대신 받아첩은 <strong>녹음
-              중 화면 꺼짐 방지</strong> 기능을 제공합니다.
-          </li>
-          <li>
-            <strong>문장 중간의 특정 단어만 골라 바꾸기</strong> — 실시간으로 문장 끝부분만 검사해 명령을 실행하므로, 이미 지나간 문장의 특정 단어 수정은 받아쓰기 칸이나 기록 상세
-            화면에서 직접 터치해 고쳐야 합니다.
-          </li>
-        </ul>
-      </section>
-
-      <!-- 4. 기기별 권장 브라우저 FAQ -->
-      <section aria-labelledby="guide-browser-heading" class="card settings-card">
-        <div class="card-head-block">
-          <h2 id="guide-browser-heading" class="headline-md">4. 기기별 권장 브라우저 FAQ</h2>
-          <p class="body-md muted">
-            음성 인식 엔진은 OS와 브라우저에 따라 동작 방식이 다릅니다.
-          </p>
-        </div>
-
-        <div class="guide-faq-list">
-          <div class="guide-faq-item">
-            <h3 class="title-md">갤럭시 · 안드로이드 · PC</h3>
-            <p class="body-md muted">
-              <strong>Chrome 브라우저</strong>에서 열어 <strong>앱 설치(홈 화면에 추가)</strong>로 사용하는 것을 가장 권장합니다. 삼성 인터넷이나 카카오톡·네이버 인앱
-              브라우저에서는 연속 음성 인식이 끊기거나 제한될 수 있습니다.
-            </p>
-          </div>
-          <div class="guide-faq-item">
-            <h3 class="title-md">아이폰 · iPad (iOS)</h3>
-            <p class="body-md muted">
-              아이폰은 홈 화면에 추가한 웹앱보다 <strong>일반 Safari 웹 탭</strong>에서 바로 여는 것이 마이크 권한과 음성 인식 세션이 가장 안정적입니다.
-            </p>
-          </div>
-        </div>
-      </section>
     </main>
 
     <!-- VIEW 3: Dedicated Note Detail / Edit Page -->
@@ -1054,10 +926,10 @@
         <span class="material-symbols-outlined icon-lg icon-filled" aria-hidden="true">mic</span>
         <span class="label-md">받아쓰기</span>
       </button>
-      <button id="nav-guide-btn" type="button" class="bottom-nav-item">
+      <a id="nav-guide-btn" href="/guide" class="bottom-nav-item">
         <span class="material-symbols-outlined icon-lg" aria-hidden="true">menu_book</span>
         <span class="label-md">가이드</span>
-      </button>
+      </a>
       <button id="nav-settings-btn" type="button" class="bottom-nav-item">
         <span class="material-symbols-outlined icon-lg" aria-hidden="true">settings</span>
         <span class="label-md">설정</span>

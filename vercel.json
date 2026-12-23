@@ -4,7 +4,6 @@
   "outputDirectory": ".",
   "rewrites": [
     { "source": "/settings", "destination": "/index.html" },
-    { "source": "/guide", "destination": "/index.html" },
     { "source": "/note/(.*)", "destination": "/index.html" }
   ],
   "headers": [

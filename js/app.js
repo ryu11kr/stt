@@ -194,18 +194,14 @@
     mobileSearchInput: document.getElementById("mobile-search-input"),
     desktopSearchForm: document.getElementById("desktop-search-form"),
     desktopSearchInput: document.getElementById("desktop-search-input"),
-    desktopGuideBtn: document.getElementById("desktop-guide-btn"),
     desktopSettingsBtn: document.getElementById("desktop-settings-btn"),
     settingsBackBtn: document.getElementById("settings-back-btn"),
-    guideBackBtn: document.getElementById("guide-back-btn"),
 
     viewHome: document.getElementById("view-home"),
     viewSettings: document.getElementById("view-settings"),
-    viewGuide: document.getElementById("view-guide"),
     viewDetail: document.getElementById("view-detail"),
     bottomNav: document.getElementById("bottom-nav"),
     navHomeBtn: document.getElementById("nav-home-btn"),
-    navGuideBtn: document.getElementById("nav-guide-btn"),
     navSettingsBtn: document.getElementById("nav-settings-btn"),
 
     dictationPad: document.getElementById("dictation-pad"),
@@ -308,7 +304,6 @@
     customCmdOutputInput: document.getElementById("custom-cmd-output-input"),
     customCmdList: document.getElementById("custom-cmd-list"),
     customCmdSavedMsg: document.getElementById("custom-cmd-saved-msg"),
-    settingsOpenGuideBtn: document.getElementById("settings-open-guide-btn"),
     replacementAddForm: document.getElementById("replacement-add-form"),
     replacementFromInput: document.getElementById("replacement-from-input"),
     replacementToInput: document.getElementById("replacement-to-input"),
@@ -790,39 +785,31 @@
   const VIEW_META = {
     home: { path: "/", title: "받아첩 — 실시간 음성 받아쓰기" },
     settings: { path: "/settings", title: "설정 · 카테고리 관리 — 받아첩" },
-    guide: { path: "/guide", title: "사용 가이드 — 받아첩" },
   };
 
   function switchView(viewName, options = {}) {
     state.view = viewName;
     const isHome = viewName === "home";
     const isSettings = viewName === "settings";
-    const isGuide = viewName === "guide";
     const isDetail = viewName === "detail";
 
     el.viewHome.hidden = !isHome;
     el.viewSettings.hidden = !isSettings;
-    if (el.viewGuide) el.viewGuide.hidden = !isGuide;
     if (el.viewDetail) el.viewDetail.hidden = !isDetail;
     if (el.bottomNav) el.bottomNav.hidden = isDetail;
 
     el.navHomeBtn.classList.toggle("is-active", isHome);
-    if (el.navGuideBtn) el.navGuideBtn.classList.toggle("is-active", isGuide);
     el.navSettingsBtn.classList.toggle("is-active", isSettings);
     el.navHomeBtn.setAttribute("aria-current", isHome ? "page" : "false");
-    if (el.navGuideBtn) el.navGuideBtn.setAttribute("aria-current", isGuide ? "page" : "false");
     el.navSettingsBtn.setAttribute("aria-current", isSettings ? "page" : "false");
 
     const homeIcon = el.navHomeBtn.querySelector(".material-symbols-outlined");
-    const guideIcon = el.navGuideBtn ? el.navGuideBtn.querySelector(".material-symbols-outlined") : null;
     const settingsIcon = el.navSettingsBtn.querySelector(".material-symbols-outlined");
     if (homeIcon) homeIcon.classList.toggle("icon-filled", isHome);
-    if (guideIcon) guideIcon.classList.toggle("icon-filled", isGuide);
     if (settingsIcon) settingsIcon.classList.toggle("icon-filled", isSettings);
 
     if (el.appHeader) el.appHeader.classList.toggle("is-subview", !isHome);
     if (el.headerBackHomeBtn) el.headerBackHomeBtn.hidden = isHome;
-    if (el.desktopGuideBtn) el.desktopGuideBtn.hidden = isGuide;
     if (el.desktopSettingsBtn) el.desktopSettingsBtn.hidden = !isHome;
 
     if (isSettings) {
@@ -2050,21 +2037,9 @@
       el.headerBackHomeBtn.addEventListener("click", navigateHomeFromHeader);
     }
     el.navHomeBtn.addEventListener("click", () => switchView("home"));
-    if (el.navGuideBtn) {
-      el.navGuideBtn.addEventListener("click", () => switchView("guide"));
-    }
     el.navSettingsBtn.addEventListener("click", () => switchView("settings"));
-    if (el.desktopGuideBtn) {
-      el.desktopGuideBtn.addEventListener("click", () => switchView("guide"));
-    }
     el.desktopSettingsBtn.addEventListener("click", () => switchView("settings"));
     el.settingsBackBtn.addEventListener("click", () => switchView("home"));
-    if (el.guideBackBtn) {
-      el.guideBackBtn.addEventListener("click", () => switchView("home"));
-    }
-    if (el.settingsOpenGuideBtn) {
-      el.settingsOpenGuideBtn.addEventListener("click", () => switchView("guide"));
-    }
     el.padCatSettingsLink.addEventListener("click", () => switchView("settings"));
 
     // Search
@@ -2243,10 +2218,6 @@
       state.modalNoteId = null;
       if (path === "/settings" || (st && st.view === "settings")) {
         switchView("settings", { fromPopstate: true });
-        return;
-      }
-      if (path === "/guide" || (st && st.view === "guide")) {
-        switchView("guide", { fromPopstate: true });
         return;
       }
       switchView("home", { fromPopstate: true });
@@ -3343,10 +3314,6 @@
     const path = window.location.pathname || "/";
     if (path === "/settings") {
       switchView("settings", { replace: true });
-      return;
-    }
-    if (path === "/guide") {
-      switchView("guide", { replace: true });
       return;
     }
     if (path.startsWith("/note/")) {

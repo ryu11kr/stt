@@ -131,6 +131,15 @@ button {
   padding: 0;
 }
 
+a.btn-primary,
+a.btn-secondary,
+a.btn-secondary-sm,
+a.btn-header-back,
+a.bottom-nav-item,
+a.brand-home-btn {
+  text-decoration: none;
+}
+
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
